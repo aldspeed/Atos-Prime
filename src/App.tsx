@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, Wrench } from 'lucide-react';
-import { gospel_catalog } from "./catalog";
+import { GOSPEL_CATALOG } from "./catalog";
 import { MediaItem, WatchProgressRecord } from './types/media';
 import { CATALOG_TABS, FilterTab, TopBar } from './components/TopBar';
 import { HeroSection } from './components/HeroSection';
