@@ -1,0 +1,159 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'aldspeed@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(category) {
+      return category in ['Filmes', 'Shorts', 'Louvor', 'Pregações', 'Documentários', 'Infantil'];
+    }
+
+    function isValidMotif(motif) {
+      return motif in [
+        'sanctuary-arch',
+        'olive-dawn',
+        'acoustic-waves',
+        'desert-scrolls',
+        'golden-harp',
+        'vigil-embers'
+      ];
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll([
+        'title',
+        'subtitle',
+        'category',
+        'year',
+        'durationLabel',
+        'durationSeconds',
+        'ageRating',
+        'directorOrMinister',
+        'scriptureRef',
+        'scriptureText',
+        'synopsis',
+        'posterMotif',
+        'accentHex',
+        'isCustom',
+        'ownerUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title',
+        'subtitle',
+        'category',
+        'year',
+        'durationLabel',
+        'durationSeconds',
+        'ageRating',
+        'directorOrMinister',
+        'scriptureRef',
+        'scriptureText',
+        'synopsis',
+        'posterMotif',
+        'accentHex',
+        'videoUrl',
+        'isCustom',
+        'ownerUid',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 280
+      && data.category is string && isValidCategory(data.category)
+      && data.year is int && data.year >= 1900 && data.year <= 2100
+      && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 32
+      && data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 86400
+      && data.ageRating is string && data.ageRating.size() >= 1 && data.ageRating.size() <= 24
+      && data.directorOrMinister is string && data.directorOrMinister.size() >= 1 && data.directorOrMinister.size() <= 80
+      && data.scriptureRef is string && data.scriptureRef.size() >= 1 && data.scriptureRef.size() <= 60
+      && data.scriptureText is string && data.scriptureText.size() >= 1 && data.scriptureText.size() <= 240
+      && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 500
+      && data.posterMotif is string && isValidMotif(data.posterMotif)
+      && data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 && data.accentHex.matches('^#[0-9a-fA-F]{6}$')
+      && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1000 && data.videoUrl.matches('^https?://.+')))
+      && data.isCustom is bool
+      && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid == request.auth.uid
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Public catalog of Atos Prime videos; admin-only writes
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(videoId)
+        && isValidVideo(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'subtitle',
+          'category',
+          'year',
+          'durationLabel',
+          'durationSeconds',
+          'ageRating',
+          'directorOrMinister',
+          'scriptureRef',
+          'scriptureText',
+          'synopsis',
+          'posterMotif',
+          'accentHex',
+          'videoUrl',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(videoId);
+    }
+
+    // Admin registry (read-only from client; never writable from client SDK)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isSignedIn() && request.auth.uid == userId || isAdmin());
+      allow list, write: if false;
+    }
+  }
+}

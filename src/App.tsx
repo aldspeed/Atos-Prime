@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { User, onAuthStateChanged } from 'firebase/auth';
+import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+} from 'firebase/firestore';
 import { Trash2, Wrench } from 'lucide-react';
-import { GOSPEL_CATALOG } from "./catalog";
-import { MediaItem, WatchProgressRecord } from './types/media';
+import { GOSPEL_CATALOG } from './catalog';
+import { MediaCategory, MediaItem, PosterMotif, WatchProgressRecord } from './types/media';
 import { CATALOG_TABS, FilterTab, TopBar } from './components/TopBar';
 import { HeroSection } from './components/HeroSection';
 import { MediaCard } from './components/MediaCard';
 import { DetailModal } from './components/DetailModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { SearchModal } from './components/SearchModal';
-import {
-  MaintenanceAuthSession,
-  MaintenanceModal,
-} from './components/MaintenanceModal';
+import { MaintenanceModal } from './components/MaintenanceModal';
+import { OperationType, auth, db, handleFirestoreError } from './firebase';
 
 const STORAGE_WATCHLIST = 'atosprime_watchlist_v1';
 const STORAGE_PROGRESS = 'atosprime_progress_v1';
@@ -19,9 +25,11 @@ const STORAGE_PROGRESS = 'atosprime_progress_v1';
 export default function App() {
   const catalogSectionRef = useRef<HTMLElement | null>(null);
 
-  const [customVideos, setCustomVideos] = useState<MediaItem[]>([]);
-  const [maintenanceSession, setMaintenanceSession] =
-    useState<MaintenanceAuthSession | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [cloudVideos, setCloudVideos] = useState<MediaItem[]>([]);
+  const [localSessionVideos, setLocalSessionVideos] = useState<MediaItem[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
 
   const [watchlist, setWatchlist] = useState<string[]>(() => {
     try {
@@ -50,19 +58,63 @@ export default function App() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMaintenanceOpen, setIsMaintenanceOpen] = useState(false);
 
-  // Load server-persisted catalog videos on mount
+  // Firebase Auth Readiness Gate
   useEffect(() => {
-    fetch('/api/videos')
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json()) as { videos?: MediaItem[] };
-        if (Array.isArray(data.videos)) {
-          setCustomVideos(data.videos);
-        }
-      })
-      .catch(() => {
-        // Ignore transient network errors on initial load
-      });
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Real-time public Firestore catalog sync (works across Vercel and all devices)
+  useEffect(() => {
+    const path = 'videos';
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items: MediaItem[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data() as Record<string, unknown>;
+          return {
+            id: docSnap.id,
+            title: String(data.title ?? ''),
+            subtitle: String(data.subtitle ?? ''),
+            category: (data.category as MediaCategory) ?? 'Pregações',
+            year: typeof data.year === 'number' ? data.year : new Date().getFullYear(),
+            durationLabel: String(data.durationLabel ?? 'Novo'),
+            durationSeconds:
+              typeof data.durationSeconds === 'number' ? data.durationSeconds : 180,
+            ageRating: String(data.ageRating ?? 'Livre'),
+            directorOrMinister: String(data.directorOrMinister ?? 'Ministério Atos Prime'),
+            scriptureRef: String(data.scriptureRef ?? 'Salmos 119:105'),
+            scriptureText: String(
+              data.scriptureText ??
+                'Lâmpada para os meus pés é Tua palavra, e luz para o meu caminho.'
+            ),
+            synopsis: String(data.synopsis ?? ''),
+            posterMotif: (data.posterMotif as PosterMotif) ?? 'sanctuary-arch',
+            accentHex: String(data.accentHex ?? '#E5A93B'),
+            videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : undefined,
+            isCustom: Boolean(data.isCustom),
+            chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
+            subtitles: [],
+          };
+        });
+        setCloudVideos(items);
+        setCatalogLoading(false);
+      },
+      (error) => {
+        setCatalogLoading(false);
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+
+    return unsubscribe;
   }, []);
 
   // Persist watchlist
@@ -95,7 +147,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKey);
   }, []);
 
-  const allItems = useMemo(() => [...customVideos, ...GOSPEL_CATALOG], [customVideos]);
+  const allItems = useMemo(
+    () => [...localSessionVideos, ...cloudVideos, ...GOSPEL_CATALOG],
+    [localSessionVideos, cloudVideos]
+  );
 
   const featuredItem = useMemo(
     () => allItems.find((item) => item.featured) ?? allItems[0] ?? null,
@@ -157,8 +212,8 @@ export default function App() {
     [progressMap]
   );
 
-  const handleAddCustomVideo = (newItem: MediaItem) => {
-    setCustomVideos((prev) => [newItem, ...prev]);
+  const handleAddLocalVideo = (newItem: MediaItem) => {
+    setLocalSessionVideos((prev) => [newItem, ...prev]);
     setWatchlist((prev) => [newItem.id, ...prev]);
     setPlayingState({ item: newItem, startTime: 0 });
   };
@@ -252,7 +307,7 @@ export default function App() {
           </section>
         )}
 
-        {/* Primary Catalog & Filter Toolbar */}
+        {/* Primary Catalog & Maintenance Bar */}
         <section
           ref={catalogSectionRef}
           id="catalogo"
@@ -285,7 +340,11 @@ export default function App() {
             </div>
           </div>
 
-          {filteredItems.length === 0 ? (
+          {catalogLoading ? (
+            <div className="py-16 px-6 text-center rounded-2xl bg-[#111115] border border-white/[0.07]">
+              <p className="text-sm text-[#A19E97]">Carregando catálogo...</p>
+            </div>
+          ) : filteredItems.length === 0 ? (
             <div className="py-16 px-6 text-center rounded-2xl bg-[#111115] border border-white/[0.07] space-y-4">
               {allItems.length === 0 ? (
                 <>
@@ -293,7 +352,7 @@ export default function App() {
                     Nenhum vídeo cadastrado ainda
                   </p>
                   <p className="text-sm text-[#A19E97] max-w-md mx-auto">
-                    O catálogo do Atos Prime está vazio. Entre na área de Manutenção para adicionar filmes, shorts, louvores ou pregações.
+                    O catálogo do Atos Prime está pronto. Entre na área de Manutenção para cadastrar filmes, shorts, louvores ou pregações na nuvem.
                   </p>
                   <button
                     type="button"
@@ -445,10 +504,12 @@ export default function App() {
 
       <MaintenanceModal
         isOpen={isMaintenanceOpen}
-        session={maintenanceSession}
-        onSessionChange={setMaintenanceSession}
+        user={authUser}
+        authReady={authReady}
+        cloudVideos={cloudVideos}
         onClose={() => setIsMaintenanceOpen(false)}
-        onAddVideo={handleAddCustomVideo}
+        onAddLocalVideo={handleAddLocalVideo}
+        onPlayVideo={(item) => handlePlay(item)}
       />
     </div>
   );

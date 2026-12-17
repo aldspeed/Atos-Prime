@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "Video": {
+      "title": "Video",
+      "description": "Item de mídia cristã exibido no catálogo do Atos Prime.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Título do filme, short, louvor ou pregação."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Subtítulo curto exibido no cartão."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Filmes", "Shorts", "Louvor", "Pregações", "Documentários", "Infantil"],
+          "description": "Categoria do conteúdo."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Ano de publicação."
+        },
+        "durationLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Duração formatada para exibição."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Duração em segundos."
+        },
+        "ageRating": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Classificação indicativa."
+        },
+        "directorOrMinister": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Pastor, ministério ou diretor."
+        },
+        "scriptureRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Referência bíblica."
+        },
+        "scriptureText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Versículo relacionado."
+        },
+        "synopsis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Sinopse ou descrição."
+        },
+        "posterMotif": {
+          "type": "string",
+          "enum": [
+            "sanctuary-arch",
+            "olive-dawn",
+            "acoustic-waves",
+            "desert-scrolls",
+            "golden-harp",
+            "vigil-embers"
+          ],
+          "description": "Motivo visual do pôster."
+        },
+        "accentHex": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Cor de destaque em hexadecimal."
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "pattern": "^https?://.+",
+          "description": "URL externa HTTP/HTTPS do vídeo (YouTube ou MP4/WebM)."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "Indica conteúdo cadastrado via manutenção."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do administrador criador."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na atualização."
+        }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "category",
+        "year",
+        "durationLabel",
+        "durationSeconds",
+        "ageRating",
+        "directorOrMinister",
+        "scriptureRef",
+        "scriptureText",
+        "synopsis",
+        "posterMotif",
+        "accentHex",
+        "isCustom",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registro opcional de administrador autorizado.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Papel administrativo."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/Video" },
+      "description": "Catálogo público de vídeos do Atos Prime; escrita restrita ao administrador."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Documentos de administradores autorizados."
+    }
+  }
+}
