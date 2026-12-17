@@ -7,7 +7,7 @@ import {
   orderBy,
   query,
 } from 'firebase/firestore';
-import { Trash2, Wrench } from 'lucide-react';
+import { Shuffle, Trash2, Wrench } from 'lucide-react';
 import { GOSPEL_CATALOG } from './catalog';
 import { MediaCategory, MediaItem, PosterMotif, WatchProgressRecord } from './types/media';
 import { CATALOG_TABS, FilterTab, TopBar } from './components/TopBar';
@@ -21,6 +21,22 @@ import { OperationType, auth, db, handleFirestoreError } from './firebase';
 
 const STORAGE_WATCHLIST = 'atosprime_watchlist_v1';
 const STORAGE_PROGRESS = 'atosprime_progress_v1';
+
+function shuffleWithSeed<T>(items: T[], seed: number): T[] {
+  const copy = [...items];
+  let state = seed >>> 0 || 1;
+  const nextRand = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 export default function App() {
   const catalogSectionRef = useRef<HTMLElement | null>(null);
@@ -50,6 +66,9 @@ export default function App() {
   });
 
   const [activeFilter, setActiveFilter] = useState<FilterTab>('Todos');
+  const [shuffleSeed, setShuffleSeed] = useState<number>(() =>
+    Math.floor(Math.random() * 1_000_000) + 1
+  );
   const [selectedDetail, setSelectedDetail] = useState<MediaItem | null>(null);
   const [playingState, setPlayingState] = useState<{
     item: MediaItem;
@@ -156,10 +175,23 @@ export default function App() {
     [localSessionVideos, cloudVideos]
   );
 
-  const featuredItem = useMemo(
-    () => allItems.find((item) => item.featured) ?? allItems[0] ?? null,
-    [allItems]
+  const shuffledItems = useMemo(
+    () => shuffleWithSeed(allItems, shuffleSeed),
+    [allItems, shuffleSeed]
   );
+
+  const featuredItem = useMemo(
+    () => shuffledItems[0] ?? null,
+    [shuffledItems]
+  );
+
+  const suggestedHomeItems = useMemo(() => {
+    if (allItems.length <= 6) return shuffledItems;
+    const withoutFeatured = featuredItem
+      ? shuffledItems.filter((item) => item.id !== featuredItem.id)
+      : shuffledItems;
+    return withoutFeatured.slice(0, 6);
+  }, [allItems.length, shuffledItems, featuredItem]);
 
   const continueWatchingItems = useMemo(() => {
     return Object.values(progressMap)
@@ -170,16 +202,21 @@ export default function App() {
   }, [progressMap, allItems]);
 
   const filteredItems = useMemo(() => {
-    if (activeFilter === 'Todos') return allItems;
+    if (activeFilter === 'Todos') return suggestedHomeItems;
     if (activeFilter === 'Minha Lista') {
       return allItems.filter((item) => watchlist.includes(item.id));
     }
     return allItems.filter((item) => item.category === activeFilter);
-  }, [allItems, activeFilter, watchlist]);
+  }, [allItems, activeFilter, watchlist, suggestedHomeItems]);
+
+  const reshuffleSuggestions = useCallback(() => {
+    setShuffleSeed((prev) => prev + Math.floor(Math.random() * 99_991) + 1);
+  }, []);
 
   const handleSelectTab = (tab: FilterTab) => {
     setActiveFilter(tab);
     if (tab === 'Todos') {
+      reshuffleSuggestions();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -356,15 +393,27 @@ export default function App() {
                 {activeFilter === 'Minha Lista'
                   ? 'Minha Lista Salva'
                   : activeFilter === 'Todos'
-                  ? 'Catálogo'
+                  ? 'Sugestões para Você'
                   : activeFilter}
               </h2>
               <p className="text-sm text-[#A19E97]">
-                Filmes de fé, shorts edificantes, louvor, pregações e conteúdos cristãos.
+                {activeFilter === 'Todos'
+                  ? 'Seleção aleatória de filmes, shorts, louvores e pregações para assistir agora.'
+                  : 'Filmes de fé, shorts edificantes, louvor, pregações e conteúdos cristãos.'}
               </p>
             </div>
 
-            <div className="flex items-center shrink-0">
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {activeFilter === 'Todos' && allItems.length > 1 && (
+                <button
+                  type="button"
+                  onClick={reshuffleSuggestions}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-semibold text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+                >
+                  <Shuffle className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+                  <span>Novas sugestões</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setIsMaintenanceOpen(true)}
@@ -462,6 +511,32 @@ export default function App() {
                   onToggleWatchlist={toggleWatchlist}
                 />
               ))}
+            </div>
+          )}
+
+          {activeFilter === 'Todos' && !catalogLoading && allItems.length > 6 && (
+            <div className="pt-10 border-t border-white/[0.06] space-y-6">
+              <div className="space-y-1">
+                <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#F5F3EF]">
+                  Catálogo Completo
+                </h3>
+                <p className="text-sm text-[#A19E97]">
+                  Todos os títulos disponíveis no Atos Prime.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {allItems.map((item) => (
+                  <MediaCard
+                    key={`all-${item.id}`}
+                    item={item}
+                    inWatchlist={watchlist.includes(item.id)}
+                    progressSeconds={progressMap[item.id]?.currentTime}
+                    onPlay={handlePlay}
+                    onOpenDetails={setSelectedDetail}
+                    onToggleWatchlist={toggleWatchlist}
+                  />
+                ))}
+              </div>
             </div>
           )}
         </section>
