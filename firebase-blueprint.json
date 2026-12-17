@@ -85,6 +85,12 @@
           "pattern": "^#[0-9a-fA-F]{6}$",
           "description": "Cor de destaque em hexadecimal."
         },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 250000,
+          "pattern": "^(https?://.+|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$",
+          "description": "URL externa ou imagem raster codificada da capa do vídeo."
+        },
         "videoUrl": {
           "type": "string",
           "maxLength": 1000,

@@ -99,6 +99,10 @@ export default function App() {
             synopsis: String(data.synopsis ?? ''),
             posterMotif: (data.posterMotif as PosterMotif) ?? 'sanctuary-arch',
             accentHex: String(data.accentHex ?? '#E5A93B'),
+            imageUrl:
+              typeof data.imageUrl === 'string' && data.imageUrl.trim()
+                ? data.imageUrl
+                : undefined,
             videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : undefined,
             isCustom: Boolean(data.isCustom),
             chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],

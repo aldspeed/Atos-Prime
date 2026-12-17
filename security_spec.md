@@ -7,6 +7,7 @@
 - Only verified owner email (`request.auth.token.email_verified == true && request.auth.token.email == 'aldspeed@gmail.com'`) or the uniquely registered admin in `/admins/$(request.auth.uid)` may create, update, or delete `/videos/{videoId}`.
 - `/app_config/maintenance` and `/admins/{userId}` can only be created once together atomically when `/app_config/maintenance` does not yet exist; subsequent registrations or self-promotions are rejected.
 - `videoUrl`, when present, must match `^https?://.+` and stay within `1000` characters to block `javascript:` and `data:` payloads.
+- `imageUrl`, when present, must be an `http(s)://` URL or raster base64 image (`data:image/(jpeg|png|webp);base64,...`) within `250000` characters to block `javascript:` and SVG script payloads.
 - Document IDs (`videoId`, `userId`) must match `^[a-zA-Z0-9_\-]+$` and stay within `128` characters.
 
 ## 2. The "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)

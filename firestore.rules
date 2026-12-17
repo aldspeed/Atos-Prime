@@ -83,6 +83,7 @@ service cloud.firestore {
         'synopsis',
         'posterMotif',
         'accentHex',
+        'imageUrl',
         'videoUrl',
         'isCustom',
         'ownerUid',
@@ -102,6 +103,7 @@ service cloud.firestore {
       && data.synopsis is string && data.synopsis.size() >= 1 && data.synopsis.size() <= 500
       && data.posterMotif is string && isValidMotif(data.posterMotif)
       && data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 && data.accentHex.matches('^#[0-9a-fA-F]{6}$')
+      && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000 && (data.imageUrl.matches('^https?://.+') || data.imageUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))))
       && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1000 && data.videoUrl.matches('^https?://.+')))
       && data.isCustom is bool
       && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && (data.ownerUid == request.auth.uid || isAdmin())
@@ -145,6 +147,7 @@ service cloud.firestore {
           'synopsis',
           'posterMotif',
           'accentHex',
+          'imageUrl',
           'videoUrl',
           'updatedAt'
         ]);

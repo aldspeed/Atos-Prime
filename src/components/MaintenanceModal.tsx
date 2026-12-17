@@ -10,7 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Lock, LogOut, Pencil, Plus, Search, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import { Image as ImageIcon, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import { MediaCategory, MediaItem } from '../types/media';
 import {
   ADMIN_EMAIL,
@@ -58,6 +58,58 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
+const RASTER_DATA_URL_REGEX = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function isValidCoverValue(value: string): boolean {
+  if (!value) return true;
+  if (RASTER_DATA_URL_REGEX.test(value)) {
+    return value.length <= 250000;
+  }
+  return value.length <= 1000 && isValidHttpUrl(value);
+}
+
+function compressCoverImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const tempUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 800;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        let result = canvas.toDataURL('image/jpeg', 0.82);
+        if (result.length > 230000) {
+          result = canvas.toDataURL('image/jpeg', 0.62);
+        }
+        if (result.length > 245000) {
+          reject(new Error('Image too large'));
+          return;
+        }
+        resolve(result);
+      } catch (err) {
+        reject(err);
+      } finally {
+        URL.revokeObjectURL(tempUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(tempUrl);
+      reject(new Error('Invalid image file'));
+    };
+    img.src = tempUrl;
+  });
+}
+
 function toAuthEmail(rawInput: string): string {
   const trimmed = rawInput.trim().toLowerCase();
   if (trimmed.includes('@')) return trimmed;
@@ -102,10 +154,9 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const [category, setCategory] = useState<MediaCategory>('Pregações');
   const [minister, setMinister] = useState('');
   const [yearInput, setYearInput] = useState(String(new Date().getFullYear()));
-  const [durationLabel, setDurationLabel] = useState('');
   const [ageRating, setAgeRating] = useState('Livre');
-  const [scriptureRef, setScriptureRef] = useState('');
-  const [scriptureText, setScriptureText] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [coverPreviewError, setCoverPreviewError] = useState(false);
   const [videoUrl, setVideoUrl] = useState('');
   const [synopsis, setSynopsis] = useState('');
   const [videoError, setVideoError] = useState('');
@@ -123,10 +174,9 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setCategory('Pregações');
     setMinister('');
     setYearInput(String(new Date().getFullYear()));
-    setDurationLabel('');
     setAgeRating('Livre');
-    setScriptureRef('');
-    setScriptureText('');
+    setImageUrl('');
+    setCoverPreviewError(false);
     setVideoUrl('');
     setSynopsis('');
     setVideoError('');
@@ -418,16 +468,32 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setVideoSuccess('');
   };
 
+  const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setVideoError('');
+    setVideoSuccess('');
+    setCoverPreviewError(false);
+    try {
+      const compressed = await compressCoverImage(file);
+      setImageUrl(compressed);
+    } catch {
+      setVideoError(
+        'Não foi possível processar esta imagem de capa. Tente outro arquivo JPG, PNG ou WebP menor, ou cole um link da imagem.'
+      );
+    }
+  };
+
   const startEditingVideo = (item: MediaItem) => {
     setEditingVideo(item);
     setTitle(item.title);
     setCategory(item.category);
     setMinister(item.directorOrMinister);
     setYearInput(String(item.year || new Date().getFullYear()));
-    setDurationLabel(item.durationLabel || '');
     setAgeRating(AGE_RATINGS.includes(item.ageRating) ? item.ageRating : 'Livre');
-    setScriptureRef(item.scriptureRef || '');
-    setScriptureText(item.scriptureText || '');
+    setImageUrl(item.imageUrl || '');
+    setCoverPreviewError(false);
     setVideoUrl(item.videoUrl || '');
     setSynopsis(item.synopsis || '');
     setVideoError('');
@@ -458,14 +524,27 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     }
 
     const trimmedUrl = videoUrl.trim();
+    const trimmedImageUrl = imageUrl.trim();
+
+    if (trimmedImageUrl && !isValidCoverValue(trimmedImageUrl)) {
+      setVideoError(
+        'Informe um link de imagem válido começando com https:// ou http://, ou escolha uma imagem JPG/PNG/WebP.'
+      );
+      return;
+    }
+
     const safeYear = parseSafeYear();
     const fallbackDurationLabel =
       category === 'Shorts' ? 'Short' : category === 'Filmes' ? 'Filme' : 'Novo';
-    const cleanDurationLabel = (durationLabel.trim() || fallbackDurationLabel).slice(0, 32);
+    const cleanDurationLabel = (
+      editingVideo?.durationLabel || fallbackDurationLabel
+    ).slice(0, 32);
     const cleanMinister = (minister.trim() || 'Ministério Atos Prime').slice(0, 80);
-    const cleanScriptureRef = (scriptureRef.trim() || 'Salmos 119:105').slice(0, 60);
+    const cleanScriptureRef = (
+      editingVideo?.scriptureRef || 'Atos Prime'
+    ).slice(0, 60);
     const cleanScriptureText = (
-      scriptureText.trim() ||
+      editingVideo?.scriptureText ||
       'Lâmpada para os meus pés é Tua palavra, e luz para o meu caminho.'
     ).slice(0, 240);
     const cleanSynopsis = (
@@ -505,6 +584,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         scriptureRef: cleanScriptureRef,
         scriptureText: cleanScriptureText,
         synopsis: cleanSynopsis,
+        imageUrl: trimmedImageUrl || undefined,
         videoUrl: trimmedUrl || undefined,
       };
 
@@ -531,6 +611,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
           synopsis: cleanSynopsis,
           posterMotif: editingVideo.posterMotif || 'sanctuary-arch',
           accentHex: editingVideo.accentHex || '#E5A93B',
+          imageUrl: trimmedImageUrl ? trimmedImageUrl : deleteField(),
           videoUrl: trimmedUrl ? trimmedUrl : deleteField(),
           updatedAt: serverTimestamp(),
         };
@@ -561,7 +642,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         subtitle: cleanSubtitle,
         category,
         year: safeYear,
-        durationLabel: durationLabel.trim() ? cleanDurationLabel : 'Local',
+        durationLabel: 'Local',
         durationSeconds: 180,
         ageRating: cleanAgeRating,
         directorOrMinister: minister.trim() ? cleanMinister : 'Biblioteca Pessoal',
@@ -570,6 +651,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         synopsis: cleanSynopsis,
         posterMotif: 'sanctuary-arch',
         accentHex: '#E5A93B',
+        imageUrl: trimmedImageUrl || undefined,
         videoUrl: trimmedUrl,
         isCustom: true,
         chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
@@ -612,6 +694,9 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       updatedAt: serverTimestamp(),
     };
 
+    if (trimmedImageUrl) {
+      payload.imageUrl = trimmedImageUrl;
+    }
     if (trimmedUrl) {
       payload.videoUrl = trimmedUrl;
     }
@@ -634,6 +719,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         synopsis: cleanSynopsis,
         posterMotif: 'sanctuary-arch',
         accentHex: '#E5A93B',
+        imageUrl: trimmedImageUrl || undefined,
         videoUrl: trimmedUrl || undefined,
         isCustom: true,
         chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
@@ -1117,7 +1203,67 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="video-cover" className="block text-xs font-medium text-[#D2CEC5]">
+                    Imagem (capa) do vídeo (opcional)
+                  </label>
+                  {imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImageUrl('');
+                        setCoverPreviewError(false);
+                      }}
+                      className="text-[11px] text-[#A19E97] hover:text-[#E5A93B] cursor-pointer whitespace-nowrap"
+                    >
+                      Limpar capa
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="video-cover"
+                  type="text"
+                  maxLength={250000}
+                  value={imageUrl}
+                  onChange={(e) => {
+                    setImageUrl(e.target.value);
+                    setCoverPreviewError(false);
+                  }}
+                  placeholder="https://... (cole o link da imagem ou escolha um arquivo abaixo)"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#18181D] border border-white/10 text-sm text-[#F5F3EF] placeholder:text-[#A19E97]/60 focus:outline-none focus:border-[#E5A93B]"
+                />
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-medium text-[#D2CEC5] cursor-pointer transition-colors">
+                    <ImageIcon className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+                    <span>Escolher imagem do computador</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleCoverFileChange(e)}
+                      className="sr-only"
+                    />
+                  </label>
+                  {imageUrl && !coverPreviewError && (
+                    <div className="w-24 h-14 rounded-lg overflow-hidden border border-white/10 bg-[#18181D] shrink-0">
+                      <img
+                        src={imageUrl}
+                        alt="Pré-visualização da capa"
+                        referrerPolicy="no-referrer"
+                        onError={() => setCoverPreviewError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                  {coverPreviewError && (
+                    <span className="text-[11px] text-amber-300">
+                      Não foi possível carregar a prévia deste link.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label htmlFor="video-year" className="block text-xs font-medium text-[#D2CEC5]">
                     Ano
@@ -1130,21 +1276,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                     value={yearInput}
                     onChange={(e) => setYearInput(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-lg bg-[#18181D] border border-white/10 text-sm text-[#F5F3EF] tabular-nums focus:outline-none focus:border-[#E5A93B]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="video-duration" className="block text-xs font-medium text-[#D2CEC5]">
-                    Duração ou selo
-                  </label>
-                  <input
-                    id="video-duration"
-                    type="text"
-                    maxLength={32}
-                    value={durationLabel}
-                    onChange={(e) => setDurationLabel(e.target.value)}
-                    placeholder="Ex.: 1h 45min"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#18181D] border border-white/10 text-sm text-[#F5F3EF] placeholder:text-[#A19E97]/60 focus:outline-none focus:border-[#E5A93B]"
                   />
                 </div>
 
@@ -1164,38 +1295,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                       </option>
                     ))}
                   </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="video-scripture" className="block text-xs font-medium text-[#D2CEC5]">
-                    Referência Bíblica (opcional)
-                  </label>
-                  <input
-                    id="video-scripture"
-                    type="text"
-                    maxLength={60}
-                    value={scriptureRef}
-                    onChange={(e) => setScriptureRef(e.target.value)}
-                    placeholder="Ex.: João 3:16"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#18181D] border border-white/10 text-sm text-[#F5F3EF] placeholder:text-[#A19E97]/60 focus:outline-none focus:border-[#E5A93B]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="video-scripture-text" className="block text-xs font-medium text-[#D2CEC5]">
-                    Versículo relacionado (opcional)
-                  </label>
-                  <input
-                    id="video-scripture-text"
-                    type="text"
-                    maxLength={240}
-                    value={scriptureText}
-                    onChange={(e) => setScriptureText(e.target.value)}
-                    placeholder="Texto bíblico de destaque..."
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#18181D] border border-white/10 text-sm text-[#F5F3EF] placeholder:text-[#A19E97]/60 focus:outline-none focus:border-[#E5A93B]"
-                  />
                 </div>
               </div>
 
@@ -1319,6 +1418,8 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                             <span className="tabular-nums">{v.year}</span>
                             <span aria-hidden="true"> · </span>
                             <span>{v.videoUrl ? 'Com link' : 'Sem link'}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span>{v.imageUrl ? 'Com capa' : 'Sem capa'}</span>
                             {isLocal && (
                               <>
                                 <span aria-hidden="true"> · </span>

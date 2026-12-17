@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Info, Play, Wrench } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
@@ -25,6 +25,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onOpenMaintenance,
 }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [item?.imageUrl]);
 
   if (!item) {
     return (

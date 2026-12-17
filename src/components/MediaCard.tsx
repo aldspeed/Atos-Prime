@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Play } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
@@ -24,6 +24,10 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   onToggleWatchlist,
 }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [item.imageUrl]);
 
   const progressRatio =
     progressSeconds && item.durationSeconds > 0

@@ -25,7 +25,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   useEffect(() => {
     setImgError(false);
-  }, [item?.id]);
+  }, [item?.id, item?.imageUrl]);
 
   useEffect(() => {
     if (!item) return;
