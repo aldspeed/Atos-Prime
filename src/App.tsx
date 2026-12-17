@@ -210,8 +210,37 @@ export default function App() {
   }, [allItems, activeFilter, watchlist, suggestedHomeItems]);
 
   const reshuffleSuggestions = useCallback(() => {
-    setShuffleSeed((prev) => prev + Math.floor(Math.random() * 99_991) + 1);
-  }, []);
+    setShuffleSeed((prev) => {
+      if (allItems.length <= 1) return prev + 1;
+      const currentFirstId = shuffleWithSeed(allItems, prev)[0]?.id;
+      let next = prev + Math.floor(Math.random() * 99_991) + 1;
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        const candidateFirstId = shuffleWithSeed(allItems, next)[0]?.id;
+        if (candidateFirstId !== currentFirstId) {
+          return next;
+        }
+        next += 7919;
+      }
+      return next;
+    });
+  }, [allItems]);
+
+  const hasOpenModal = Boolean(
+    selectedDetail || playingState || isSearchOpen || isMaintenanceOpen
+  );
+
+  // Rotate random home suggestions every 5 seconds
+  useEffect(() => {
+    if (activeFilter !== 'Todos' || allItems.length <= 1 || hasOpenModal) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        reshuffleSuggestions();
+      }
+    }, 5000);
+    return () => window.clearInterval(intervalId);
+  }, [activeFilter, allItems.length, hasOpenModal, reshuffleSuggestions]);
 
   const handleSelectTab = (tab: FilterTab) => {
     setActiveFilter(tab);
@@ -398,7 +427,7 @@ export default function App() {
               </h2>
               <p className="text-sm text-[#A19E97]">
                 {activeFilter === 'Todos'
-                  ? 'Seleção aleatória de filmes, shorts, louvores e pregações para assistir agora.'
+                  ? 'Sugestões aleatórias atualizadas automaticamente a cada 5 segundos.'
                   : 'Filmes de fé, shorts edificantes, louvor, pregações e conteúdos cristãos.'}
               </p>
             </div>
