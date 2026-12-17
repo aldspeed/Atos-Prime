@@ -135,16 +135,47 @@
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Registro opcional de administrador autorizado.",
+      "description": "Registro único do administrador autorizado.",
       "type": "object",
       "properties": {
         "role": {
           "type": "string",
           "enum": ["admin"],
           "description": "Papel administrativo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação."
         }
       },
-      "required": ["role"]
+      "required": ["role", "createdAt"]
+    },
+    "MaintenanceConfig": {
+      "title": "MaintenanceConfig",
+      "description": "Trava de cadastro único da manutenção.",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do único administrador cadastrado."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "description": "Nome de usuário exibido na manutenção."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação."
+        }
+      },
+      "required": ["adminUid", "username", "createdAt"]
     }
   },
   "firestore": {
@@ -155,6 +186,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Documentos de administradores autorizados."
+    },
+    "/app_config/maintenance": {
+      "schema": { "$ref": "#/entities/MaintenanceConfig" },
+      "description": "Documento único que bloqueia novos cadastros após o primeiro administrador."
     }
   }
 }

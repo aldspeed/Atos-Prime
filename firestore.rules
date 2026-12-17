@@ -28,8 +28,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isEmailVerified() && (
-        request.auth.token.email == 'aldspeed@gmail.com' ||
+      return isSignedIn() && (
+        (isEmailVerified() && request.auth.token.email == 'aldspeed@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -104,7 +104,7 @@ service cloud.firestore {
       && data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 && data.accentHex.matches('^#[0-9a-fA-F]{6}$')
       && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1000 && data.videoUrl.matches('^https?://.+')))
       && data.isCustom is bool
-      && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid == request.auth.uid
+      && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && (data.ownerUid == request.auth.uid || isAdmin())
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -122,6 +122,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         && isValidId(videoId)
         && isValidVideo(incoming())
+        && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isAdmin()
@@ -150,10 +151,36 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(videoId);
     }
 
-    // Admin registry (read-only from client; never writable from client SDK)
+    // One-time Maintenance lock config (atomically claimed with /admins/{uid})
+    match /app_config/maintenance {
+      allow get: if true;
+      allow list, update, delete: if false;
+      allow create: if isSignedIn()
+        && !exists(/databases/$(database)/documents/app_config/maintenance)
+        && incoming().keys().hasAll(['adminUid', 'username', 'createdAt'])
+        && incoming().keys().hasOnly(['adminUid', 'username', 'createdAt'])
+        && incoming().adminUid is string
+        && incoming().adminUid.size() >= 1 && incoming().adminUid.size() <= 128
+        && incoming().adminUid == request.auth.uid
+        && incoming().username is string
+        && incoming().username.size() >= 3 && incoming().username.size() <= 40
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // Admin registry (one-time atomic claim for self when maintenance is unclaimed; never updatable/deletable)
     match /admins/{userId} {
-      allow get: if isValidId(userId) && (isSignedIn() && request.auth.uid == userId || isAdmin());
-      allow list, write: if false;
+      allow get: if isValidId(userId) && ((isSignedIn() && request.auth.uid == userId) || isAdmin());
+      allow list, update, delete: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && !exists(/databases/$(database)/documents/app_config/maintenance)
+        && incoming().keys().hasAll(['role', 'createdAt'])
+        && incoming().keys().hasOnly(['role', 'createdAt'])
+        && incoming().role == 'admin'
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/app_config/maintenance);
     }
   }
 }

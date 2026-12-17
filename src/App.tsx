@@ -218,6 +218,38 @@ export default function App() {
     setPlayingState({ item: newItem, startTime: 0 });
   };
 
+  const handleUpdateLocalVideo = useCallback((updatedItem: MediaItem) => {
+    setLocalSessionVideos((prev) =>
+      prev.map((item) => (item.id === updatedItem.id ? updatedItem : item))
+    );
+    setSelectedDetail((prev) => (prev?.id === updatedItem.id ? updatedItem : prev));
+    setPlayingState((prev) =>
+      prev?.item.id === updatedItem.id ? { ...prev, item: updatedItem } : prev
+    );
+  }, []);
+
+  const handleVideoUpdated = useCallback((updatedItem: MediaItem) => {
+    setSelectedDetail((prev) => (prev?.id === updatedItem.id ? updatedItem : prev));
+    setPlayingState((prev) =>
+      prev?.item.id === updatedItem.id ? { ...prev, item: updatedItem } : prev
+    );
+  }, []);
+
+  const handleVideoDeleted = useCallback((deletedId: string) => {
+    if (deletedId.startsWith('local-')) {
+      setLocalSessionVideos((prev) => prev.filter((item) => item.id !== deletedId));
+    }
+    setWatchlist((prev) => prev.filter((id) => id !== deletedId));
+    setProgressMap((prev) => {
+      if (!(deletedId in prev)) return prev;
+      const next = { ...prev };
+      delete next[deletedId];
+      return next;
+    });
+    setSelectedDetail((prev) => (prev?.id === deletedId ? null : prev));
+    setPlayingState((prev) => (prev?.item.id === deletedId ? null : prev));
+  }, []);
+
   const upNextItems = useMemo(() => {
     if (!playingState) return [];
     return allItems.filter((m) => m.id !== playingState.item.id);
@@ -507,8 +539,12 @@ export default function App() {
         user={authUser}
         authReady={authReady}
         cloudVideos={cloudVideos}
+        localVideos={localSessionVideos}
         onClose={() => setIsMaintenanceOpen(false)}
         onAddLocalVideo={handleAddLocalVideo}
+        onUpdateLocalVideo={handleUpdateLocalVideo}
+        onVideoUpdated={handleVideoUpdated}
+        onVideoDeleted={handleVideoDeleted}
         onPlayVideo={(item) => handlePlay(item)}
       />
     </div>
