@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
 import {
   deleteDoc,
@@ -82,6 +82,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const modalBodyRef = useRef<HTMLDivElement | null>(null);
 
   const [configLoading, setConfigLoading] = useState(false);
+  const [maintenanceUnlocked, setMaintenanceUnlocked] = useState(false);
   const [maintenanceClaimed, setMaintenanceClaimed] = useState(false);
   const [registeredUsername, setRegisteredUsername] = useState<string | null>(null);
   const [isAdminDocValid, setIsAdminDocValid] = useState(false);
@@ -131,8 +132,24 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setVideoError('');
   };
 
+  const handleClose = useCallback(() => {
+    setMaintenanceUnlocked(false);
+    setPassword('');
+    setConfirmPassword('');
+    setAuthError('');
+    setVideoError('');
+    setVideoSuccess('');
+    setConfirmDeleteId(null);
+    resetVideoForm();
+    void signOut(auth).catch(() => {});
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setMaintenanceUnlocked(false);
+      return;
+    }
     let cancelled = false;
     setAuthError('');
     setVideoError('');
@@ -184,11 +201,11 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   const managedVideos = useMemo(
     () => [...localVideos, ...cloudVideos],
@@ -320,6 +337,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await claimAdminIfUnclaimed(cred.user, cleanUser);
+      setMaintenanceUnlocked(true);
       setPassword('');
       setConfirmPassword('');
     } catch (error) {
@@ -352,6 +370,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     try {
       const cred = await signInWithEmailAndPassword(auth, email, password);
       await claimAdminIfUnclaimed(cred.user, cleanUser);
+      setMaintenanceUnlocked(true);
       setPassword('');
     } catch (error) {
       mapAuthError(error);
@@ -367,6 +386,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setAuthSubmitting(true);
     try {
       await signInWithPopup(auth, googleProvider);
+      setMaintenanceUnlocked(true);
     } catch (error) {
       mapAuthError(error);
     } finally {
@@ -377,6 +397,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const handleSignOut = async () => {
     try {
       await signOut(auth);
+      setMaintenanceUnlocked(false);
       setAuthError('');
       setIsAdminDocValid(false);
       resetVideoForm();
@@ -556,7 +577,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       };
       onAddLocalVideo(localItem);
       resetVideoForm();
-      onClose();
+      handleClose();
       return;
     }
 
@@ -619,7 +640,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         subtitles: [],
       };
       resetVideoForm();
-      onClose();
+      handleClose();
       onPlayVideo(createdItem);
     } catch (error) {
       try {
@@ -673,25 +694,27 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       : user?.email) ||
     'Administrador';
 
+  const showUnlockedPanel = Boolean(maintenanceUnlocked && user && isAuthorizedAdmin);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="maintenance-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         ref={modalBodyRef}
         className={`w-full ${
-          isAuthorizedAdmin ? 'max-w-2xl' : 'max-w-lg'
+          showUnlockedPanel ? 'max-w-2xl' : 'max-w-lg'
         } max-h-[90vh] overflow-y-auto rounded-2xl bg-[#111115] border border-white/10 shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="sticky top-0 z-10 bg-[#111115] px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            {isAuthorizedAdmin ? (
+            {showUnlockedPanel ? (
               <ShieldCheck className="w-5 h-5 text-[#E5A93B] shrink-0" aria-hidden="true" />
             ) : (
               <Lock className="w-5 h-5 text-[#E5A93B] shrink-0" aria-hidden="true" />
@@ -700,7 +723,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
               id="maintenance-modal-title"
               className="font-editorial text-xl font-semibold text-[#F5F3EF] truncate"
             >
-              {isAuthorizedAdmin
+              {showUnlockedPanel
                 ? editingVideo
                   ? 'Manutenção — Editar Registro'
                   : 'Manutenção — Adicionar Vídeo Gospel'
@@ -710,7 +733,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Fechar manutenção"
             className="w-10 h-10 rounded-lg hover:bg-white/[0.06] flex items-center justify-center text-[#A19E97] hover:text-[#F5F3EF] cursor-pointer shrink-0"
           >
@@ -723,7 +746,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
           <div className="p-8 text-center text-sm text-[#A19E97]">
             Verificando acesso de manutenção...
           </div>
-        ) : !user ? (
+        ) : !maintenanceUnlocked || !user ? (
           <div className="p-6 space-y-5">
             {!maintenanceClaimed && (
               <div className="flex items-center gap-1 p-1 rounded-xl bg-[#18181D] border border-white/[0.08]">
@@ -1212,7 +1235,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={handleClose}
                     className="px-4 py-2.5 rounded-lg text-sm font-medium text-[#A19E97] hover:text-[#F5F3EF] cursor-pointer"
                   >
                     Cancelar
