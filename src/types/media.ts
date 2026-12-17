@@ -1,7 +1,7 @@
 export type MediaCategory =
   | 'Filmes'
   | 'Shorts'
-  | 'Louvor'
+  | 'Louvores'
   | 'Pregações'
   | 'Documentários'
   | 'Infantil';

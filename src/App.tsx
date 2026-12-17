@@ -99,11 +99,15 @@ export default function App() {
       (snapshot) => {
         const items: MediaItem[] = snapshot.docs.map((docSnap) => {
           const data = docSnap.data() as Record<string, unknown>;
+          const rawCategory = String(data.category ?? 'Pregações');
+          const normalizedCategory = (
+            rawCategory === 'Louvor' ? 'Louvores' : rawCategory
+          ) as MediaCategory;
           return {
             id: docSnap.id,
             title: String(data.title ?? ''),
             subtitle: String(data.subtitle ?? ''),
-            category: (data.category as MediaCategory) ?? 'Pregações',
+            category: normalizedCategory,
             year: typeof data.year === 'number' ? data.year : new Date().getFullYear(),
             durationLabel: String(data.durationLabel ?? 'Novo'),
             durationSeconds:
@@ -599,10 +603,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => handleSelectTab('Louvor')}
+              onClick={() => handleSelectTab('Louvores')}
               className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
             >
-              Louvor
+              Louvores
             </button>
             <button
               type="button"

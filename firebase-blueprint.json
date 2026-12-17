@@ -19,7 +19,7 @@
         },
         "category": {
           "type": "string",
-          "enum": ["Filmes", "Shorts", "Louvor", "Pregações", "Documentários", "Infantil"],
+          "enum": ["Filmes", "Shorts", "Louvores", "Pregações", "Documentários", "Infantil"],
           "description": "Categoria do conteúdo."
         },
         "year": {

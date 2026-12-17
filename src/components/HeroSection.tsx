@@ -72,7 +72,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <span aria-hidden="true">·</span>
               <span>Shorts</span>
               <span aria-hidden="true">·</span>
-              <span>Louvor</span>
+              <span>Louvores</span>
               <span aria-hidden="true">·</span>
               <span>Pregações</span>
             </div>

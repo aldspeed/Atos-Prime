@@ -8,7 +8,7 @@ export const CATALOG_TABS: FilterTab[] = [
   'Todos',
   'Filmes',
   'Shorts',
-  'Louvor',
+  'Louvores',
   'Pregações',
   'Documentários',
   'Infantil',

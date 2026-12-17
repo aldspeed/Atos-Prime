@@ -38,7 +38,7 @@ interface MaintenanceModalProps {
 const CATEGORIES: MediaCategory[] = [
   'Filmes',
   'Shorts',
-  'Louvor',
+  'Louvores',
   'Pregações',
   'Documentários',
   'Infantil',
@@ -134,7 +134,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const modalBodyRef = useRef<HTMLDivElement | null>(null);
 
   const [configLoading, setConfigLoading] = useState(false);
-  const [maintenanceUnlocked, setMaintenanceUnlocked] = useState(false);
   const [maintenanceClaimed, setMaintenanceClaimed] = useState(false);
   const [registeredUsername, setRegisteredUsername] = useState<string | null>(null);
   const [isAdminDocValid, setIsAdminDocValid] = useState(false);
@@ -183,7 +182,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   };
 
   const handleClose = useCallback(() => {
-    setMaintenanceUnlocked(false);
     setPassword('');
     setConfirmPassword('');
     setAuthError('');
@@ -191,15 +189,11 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setVideoSuccess('');
     setConfirmDeleteId(null);
     resetVideoForm();
-    void signOut(auth).catch(() => {});
     onClose();
   }, [onClose]);
 
   useEffect(() => {
-    if (!isOpen) {
-      setMaintenanceUnlocked(false);
-      return;
-    }
+    if (!isOpen) return;
     let cancelled = false;
     setAuthError('');
     setVideoError('');
@@ -387,7 +381,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await claimAdminIfUnclaimed(cred.user, cleanUser);
-      setMaintenanceUnlocked(true);
       setPassword('');
       setConfirmPassword('');
     } catch (error) {
@@ -420,7 +413,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     try {
       const cred = await signInWithEmailAndPassword(auth, email, password);
       await claimAdminIfUnclaimed(cred.user, cleanUser);
-      setMaintenanceUnlocked(true);
       setPassword('');
     } catch (error) {
       mapAuthError(error);
@@ -436,7 +428,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setAuthSubmitting(true);
     try {
       await signInWithPopup(auth, googleProvider);
-      setMaintenanceUnlocked(true);
     } catch (error) {
       mapAuthError(error);
     } finally {
@@ -447,7 +438,6 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const handleSignOut = async () => {
     try {
       await signOut(auth);
-      setMaintenanceUnlocked(false);
       setAuthError('');
       setIsAdminDocValid(false);
       resetVideoForm();
@@ -488,7 +478,9 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const startEditingVideo = (item: MediaItem) => {
     setEditingVideo(item);
     setTitle(item.title);
-    setCategory(item.category);
+    const normalizedCategory =
+      (item.category as string) === 'Louvor' ? 'Louvores' : item.category;
+    setCategory(normalizedCategory);
     setMinister(item.directorOrMinister);
     setYearInput(String(item.year || new Date().getFullYear()));
     setAgeRating(AGE_RATINGS.includes(item.ageRating) ? item.ageRating : 'Livre');
@@ -780,7 +772,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       : user?.email) ||
     'Administrador';
 
-  const showUnlockedPanel = Boolean(maintenanceUnlocked && user && isAuthorizedAdmin);
+  const showUnlockedPanel = Boolean(user && isAuthorizedAdmin);
 
   return (
     <div
@@ -832,7 +824,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
           <div className="p-8 text-center text-sm text-[#A19E97]">
             Verificando acesso de manutenção...
           </div>
-        ) : !maintenanceUnlocked || !user ? (
+        ) : !user ? (
           <div className="p-6 space-y-5">
             {!maintenanceClaimed && (
               <div className="flex items-center gap-1 p-1 rounded-xl bg-[#18181D] border border-white/[0.08]">

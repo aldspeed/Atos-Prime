@@ -86,7 +86,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         <div className="max-h-[60vh] overflow-y-auto divide-y divide-white/[0.06]">
           {results.length === 0 ? (
             <div className="p-8 text-center text-sm text-[#A19E97]">
-              Nenhum título encontrado para “{query}”. Tente buscar por Filmes, Louvor ou Salmos.
+              Nenhum título encontrado para “{query}”. Tente buscar por Filmes, Louvores ou Salmos.
             </div>
           ) : (
             results.map((item) => (

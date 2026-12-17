@@ -35,7 +35,7 @@ service cloud.firestore {
     }
 
     function isValidCategory(category) {
-      return category in ['Filmes', 'Shorts', 'Louvor', 'Pregações', 'Documentários', 'Infantil'];
+      return category in ['Filmes', 'Shorts', 'Louvores', 'Pregações', 'Documentários', 'Infantil'];
     }
 
     function isValidMotif(motif) {

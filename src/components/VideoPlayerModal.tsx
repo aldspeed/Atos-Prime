@@ -237,8 +237,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       ctx.fill();
       ctx.restore();
 
-      // Acoustic wave ribbons for Louvor sessions
-      if (item.category === 'Louvor') {
+      // Acoustic wave ribbons for Louvores sessions
+      if (item.category === 'Louvores') {
         ctx.save();
         ctx.strokeStyle = 'rgba(229, 169, 59, 0.35)';
         ctx.lineWidth = 2;
