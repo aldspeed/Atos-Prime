@@ -1,0 +1,455 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Trash2, Wrench } from 'lucide-react';
+import { GOSPEL_CATALOG } from './data/catalog';
+import { MediaItem, WatchProgressRecord } from './types/media';
+import { CATALOG_TABS, FilterTab, TopBar } from './components/TopBar';
+import { HeroSection } from './components/HeroSection';
+import { MediaCard } from './components/MediaCard';
+import { DetailModal } from './components/DetailModal';
+import { VideoPlayerModal } from './components/VideoPlayerModal';
+import { SearchModal } from './components/SearchModal';
+import {
+  MaintenanceAuthSession,
+  MaintenanceModal,
+} from './components/MaintenanceModal';
+
+const STORAGE_WATCHLIST = 'atosprime_watchlist_v1';
+const STORAGE_PROGRESS = 'atosprime_progress_v1';
+
+export default function App() {
+  const catalogSectionRef = useRef<HTMLElement | null>(null);
+
+  const [customVideos, setCustomVideos] = useState<MediaItem[]>([]);
+  const [maintenanceSession, setMaintenanceSession] =
+    useState<MaintenanceAuthSession | null>(null);
+
+  const [watchlist, setWatchlist] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_WATCHLIST);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [progressMap, setProgressMap] = useState<Record<string, WatchProgressRecord>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_PROGRESS);
+      return raw ? (JSON.parse(raw) as Record<string, WatchProgressRecord>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [activeFilter, setActiveFilter] = useState<FilterTab>('Todos');
+  const [selectedDetail, setSelectedDetail] = useState<MediaItem | null>(null);
+  const [playingState, setPlayingState] = useState<{
+    item: MediaItem;
+    startTime: number;
+  } | null>(null);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMaintenanceOpen, setIsMaintenanceOpen] = useState(false);
+
+  // Load server-persisted catalog videos on mount
+  useEffect(() => {
+    fetch('/api/videos')
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as { videos?: MediaItem[] };
+        if (Array.isArray(data.videos)) {
+          setCustomVideos(data.videos);
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors on initial load
+      });
+  }, []);
+
+  // Persist watchlist
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_WATCHLIST, JSON.stringify(watchlist));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [watchlist]);
+
+  // Persist progress
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PROGRESS, JSON.stringify(progressMap));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [progressMap]);
+
+  // Cmd/Ctrl+K shortcut for search
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+
+  const allItems = useMemo(() => [...customVideos, ...GOSPEL_CATALOG], [customVideos]);
+
+  const featuredItem = useMemo(
+    () => allItems.find((item) => item.featured) ?? allItems[0] ?? null,
+    [allItems]
+  );
+
+  const continueWatchingItems = useMemo(() => {
+    return Object.values(progressMap)
+      .filter((rec) => rec.currentTime >= 3 && rec.currentTime < rec.durationSeconds - 3)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((rec) => allItems.find((m) => m.id === rec.mediaId))
+      .filter((m): m is MediaItem => Boolean(m));
+  }, [progressMap, allItems]);
+
+  const filteredItems = useMemo(() => {
+    if (activeFilter === 'Todos') return allItems;
+    if (activeFilter === 'Minha Lista') {
+      return allItems.filter((item) => watchlist.includes(item.id));
+    }
+    return allItems.filter((item) => item.category === activeFilter);
+  }, [allItems, activeFilter, watchlist]);
+
+  const handleSelectTab = (tab: FilterTab) => {
+    setActiveFilter(tab);
+    if (tab === 'Todos') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const toggleWatchlist = useCallback((id: string) => {
+    setWatchlist((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }, []);
+
+  const handleProgressUpdate = useCallback(
+    (mediaId: string, currentTime: number, durationSeconds: number) => {
+      setProgressMap((prev) => ({
+        ...prev,
+        [mediaId]: {
+          mediaId,
+          currentTime,
+          durationSeconds,
+          updatedAt: Date.now(),
+        },
+      }));
+    },
+    []
+  );
+
+  const handlePlay = useCallback(
+    (item: MediaItem, startTime?: number) => {
+      const saved = progressMap[item.id]?.currentTime ?? 0;
+      const resumeAt = startTime !== undefined ? startTime : saved > 3 ? saved : 0;
+      setPlayingState({ item, startTime: resumeAt });
+    },
+    [progressMap]
+  );
+
+  const handleAddCustomVideo = (newItem: MediaItem) => {
+    setCustomVideos((prev) => [newItem, ...prev]);
+    setWatchlist((prev) => [newItem.id, ...prev]);
+    setPlayingState({ item: newItem, startTime: 0 });
+  };
+
+  const upNextItems = useMemo(() => {
+    if (!playingState) return [];
+    return allItems.filter((m) => m.id !== playingState.item.id);
+  }, [allItems, playingState]);
+
+  const isShortsView = activeFilter === 'Shorts';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#08080A] text-[#F5F3EF]">
+      <TopBar
+        activeTab={activeFilter}
+        onSelectTab={handleSelectTab}
+        onOpenSearch={() => setIsSearchOpen(true)}
+      />
+
+      {/* Mobile / Tablet Tabs Strip (non-sticky so sticky height remains <= 15% of viewport) */}
+      <div className="lg:hidden border-b border-white/[0.06] bg-[#0B0B0E] px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto">
+        {CATALOG_TABS.map((tab) => {
+          const isActive = activeFilter === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => handleSelectTab(tab)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                isActive
+                  ? 'bg-[#E5A93B] text-[#08080A] font-semibold'
+                  : 'text-[#A19E97] hover:text-[#F5F3EF]'
+              }`}
+            >
+              {tab}
+            </button>
+          );
+        })}
+      </div>
+
+      <main className="flex-1">
+        {/* Dominant Hero Focal Anchor */}
+        <HeroSection
+          item={featuredItem}
+          inWatchlist={featuredItem ? watchlist.includes(featuredItem.id) : false}
+          resumeTime={featuredItem ? progressMap[featuredItem.id]?.currentTime : undefined}
+          onPlay={handlePlay}
+          onToggleWatchlist={toggleWatchlist}
+          onOpenDetails={setSelectedDetail}
+          onOpenMaintenance={() => setIsMaintenanceOpen(true)}
+        />
+
+        {/* Continue Watching Section (only visible with active watch history) */}
+        {continueWatchingItems.length > 0 && (
+          <section
+            aria-label="Continuar assistindo"
+            className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-12 pb-4 space-y-6"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F3EF]">
+                  Continuar Assistindo
+                </h2>
+                <p className="text-sm text-[#A19E97] mt-1">
+                  Retome exatamente do ponto onde você parou.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProgressMap({})}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#A19E97] hover:text-[#F5F3EF] hover:bg-white/[0.05] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Limpar histórico</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {continueWatchingItems.slice(0, 3).map((item) => (
+                <MediaCard
+                  key={`resume-${item.id}`}
+                  item={item}
+                  inWatchlist={watchlist.includes(item.id)}
+                  progressSeconds={progressMap[item.id]?.currentTime}
+                  onPlay={handlePlay}
+                  onOpenDetails={setSelectedDetail}
+                  onToggleWatchlist={toggleWatchlist}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Primary Catalog & Filter Toolbar */}
+        <section
+          ref={catalogSectionRef}
+          id="catalogo"
+          aria-label="Catálogo Atos Prime"
+          className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 space-y-8"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="space-y-1.5">
+              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F3EF]">
+                {activeFilter === 'Minha Lista'
+                  ? 'Minha Lista Salva'
+                  : activeFilter === 'Todos'
+                  ? 'Catálogo'
+                  : activeFilter}
+              </h2>
+              <p className="text-sm text-[#A19E97]">
+                Filmes de fé, shorts edificantes, louvor, pregações e conteúdos cristãos.
+              </p>
+            </div>
+
+            <div className="flex items-center shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsMaintenanceOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-semibold text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+              >
+                <Wrench className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+                <span>Manutenção</span>
+              </button>
+            </div>
+          </div>
+
+          {filteredItems.length === 0 ? (
+            <div className="py-16 px-6 text-center rounded-2xl bg-[#111115] border border-white/[0.07] space-y-4">
+              {allItems.length === 0 ? (
+                <>
+                  <p className="font-editorial text-xl text-[#F5F3EF]">
+                    Nenhum vídeo cadastrado ainda
+                  </p>
+                  <p className="text-sm text-[#A19E97] max-w-md mx-auto">
+                    O catálogo do Atos Prime está vazio. Entre na área de Manutenção para adicionar filmes, shorts, louvores ou pregações.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsMaintenanceOpen(true)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E5A93B] hover:bg-[#EDA829] text-[#08080A] font-semibold text-sm transition-colors cursor-pointer"
+                  >
+                    <Wrench className="w-4 h-4" aria-hidden="true" />
+                    <span>Abrir Manutenção</span>
+                  </button>
+                </>
+              ) : activeFilter === 'Minha Lista' ? (
+                <>
+                  <p className="font-editorial text-xl text-[#F5F3EF]">
+                    Sua lista ainda está vazia
+                  </p>
+                  <p className="text-sm text-[#A19E97] max-w-md mx-auto">
+                    Salve filmes, shorts ou pregações clicando no ícone de marcador para assistir quando desejar.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('Todos')}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E5A93B] text-[#08080A] font-semibold text-sm cursor-pointer"
+                  >
+                    <span>Explorar catálogo</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="font-editorial text-xl text-[#F5F3EF]">
+                    Nenhum vídeo na aba {activeFilter}
+                  </p>
+                  <p className="text-sm text-[#A19E97] max-w-md mx-auto">
+                    Você pode cadastrar um novo conteúdo nesta categoria pela área de Manutenção.
+                  </p>
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsMaintenanceOpen(true)}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E5A93B] text-[#08080A] font-semibold text-sm cursor-pointer"
+                    >
+                      <span>Adicionar em Manutenção</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('Todos')}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#18181D] border border-white/10 text-[#F5F3EF] font-medium text-sm cursor-pointer"
+                    >
+                      <span>Ver todos</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div
+              className={
+                isShortsView
+                  ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5'
+                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
+              }
+            >
+              {filteredItems.map((item) => (
+                <MediaCard
+                  key={item.id}
+                  item={item}
+                  inWatchlist={watchlist.includes(item.id)}
+                  progressSeconds={progressMap[item.id]?.currentTime}
+                  isVertical={isShortsView}
+                  onPlay={handlePlay}
+                  onOpenDetails={setSelectedDetail}
+                  onToggleWatchlist={toggleWatchlist}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Quiet Editorial Footer */}
+      <footer className="border-t border-white/[0.06] bg-[#08080A]">
+        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#A19E97]">
+          <div className="flex items-center gap-3">
+            <span className="font-editorial text-base font-bold text-[#F5F3EF]">
+              Atos Prime
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Filmes, shorts, louvor e pregações para edificação cristã.</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('Filmes')}
+              className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
+            >
+              Filmes
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('Shorts')}
+              className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
+            >
+              Shorts
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('Louvor')}
+              className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
+            >
+              Louvor
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMaintenanceOpen(true)}
+              className="hover:text-[#E5A93B] transition-colors cursor-pointer"
+            >
+              Manutenção
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Modals & Cinema Player */}
+      <DetailModal
+        item={selectedDetail}
+        inWatchlist={selectedDetail ? watchlist.includes(selectedDetail.id) : false}
+        progressSeconds={selectedDetail ? progressMap[selectedDetail.id]?.currentTime : undefined}
+        onClose={() => setSelectedDetail(null)}
+        onPlay={handlePlay}
+        onToggleWatchlist={toggleWatchlist}
+      />
+
+      <VideoPlayerModal
+        item={playingState?.item ?? null}
+        initialTime={playingState?.startTime ?? 0}
+        upNextItems={upNextItems}
+        onClose={() => setPlayingState(null)}
+        onProgressUpdate={handleProgressUpdate}
+        onSelectMedia={(next) => handlePlay(next)}
+      />
+
+      <SearchModal
+        isOpen={isSearchOpen}
+        items={allItems}
+        onClose={() => setIsSearchOpen(false)}
+        onPlay={(item) => handlePlay(item)}
+        onOpenDetails={setSelectedDetail}
+      />
+
+      <MaintenanceModal
+        isOpen={isMaintenanceOpen}
+        session={maintenanceSession}
+        onSessionChange={setMaintenanceSession}
+        onClose={() => setIsMaintenanceOpen(false)}
+        onAddVideo={handleAddCustomVideo}
+      />
+    </div>
+  );
+}
