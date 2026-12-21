@@ -793,7 +793,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         <div className="sticky top-0 z-10 bg-[#111115] px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/assets/logo-atos-prime.png"
+              src="/assets/logo-atos-prime-icon.png"
               alt="Logo Atos Prime"
               className="w-10 h-10 object-contain shrink-0"
             />

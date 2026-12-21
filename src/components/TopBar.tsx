@@ -28,19 +28,24 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   return (
     <header className="sticky top-0 z-40 h-20 bg-[#08080A]/90 backdrop-blur-md border-b border-white/[0.06]">
-      <div className="max-w-[1360px] mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-8">
-        {/* Zone 1: Brand Logo + Single-line Wordmark */}
+      <div className="max-w-[1360px] mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-4 xl:gap-8">
+        {/* Zone 1: Brand Logo Lockup */}
         <button
           type="button"
           onClick={() => onSelectTab('Todos')}
-          className="inline-flex items-center gap-3 font-editorial text-xl sm:text-2xl font-bold tracking-tight text-[#F5F3EF] hover:text-[#E5A93B] transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5A93B]"
+          aria-label="Atos Prime — Início"
+          className="inline-flex items-center gap-2.5 sm:gap-3 hover:opacity-90 transition-opacity duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E5A93B]"
         >
           <img
-            src="/assets/logo-atos-prime.png"
-            alt="Logo Atos Prime"
-            className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0"
+            src="/assets/logo-atos-prime-icon.png"
+            alt="Ícone Atos Prime"
+            className="w-11 h-11 sm:w-13 sm:h-13 xl:w-14 xl:h-14 object-contain shrink-0"
           />
-          <span>Atos Prime</span>
+          <img
+            src="/assets/logo-atos-prime-wordmark.png"
+            alt="Atos Prime"
+            className="h-4 sm:h-[18px] xl:h-[22px] w-auto object-contain shrink-0"
+          />
         </button>
 
         {/* Zone 2: Category Tabs directly in the Main Top Bar */}

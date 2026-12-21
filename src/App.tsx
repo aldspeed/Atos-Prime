@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
@@ -39,7 +39,6 @@ function shuffleWithSeed<T>(items: T[], seed: number): T[] {
 }
 
 export default function App() {
-  const catalogSectionRef = useRef<HTMLElement | null>(null);
 
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -242,10 +241,8 @@ export default function App() {
     setActiveFilter(tab);
     if (tab === 'Todos') {
       reshuffleSuggestions();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
     }
-    catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const toggleWatchlist = useCallback((id: string) => {
@@ -353,22 +350,24 @@ export default function App() {
       </div>
 
       <main className="flex-1 flex flex-col">
-        {/* Dominant Hero Focal Anchor */}
-        <HeroSection
-          item={featuredItem}
-          inWatchlist={featuredItem ? watchlist.includes(featuredItem.id) : false}
-          resumeTime={featuredItem ? progressMap[featuredItem.id]?.currentTime : undefined}
-          isHomeOnly={activeFilter === 'Todos'}
-          onPlay={handlePlay}
-          onToggleWatchlist={toggleWatchlist}
-          onOpenDetails={setSelectedDetail}
-        />
+        {/* Dominant Hero Focal Anchor (Home tab only) */}
+        {activeFilter === 'Todos' && (
+          <HeroSection
+            item={featuredItem}
+            inWatchlist={featuredItem ? watchlist.includes(featuredItem.id) : false}
+            resumeTime={featuredItem ? progressMap[featuredItem.id]?.currentTime : undefined}
+            isHomeOnly
+            onPlay={handlePlay}
+            onToggleWatchlist={toggleWatchlist}
+            onOpenDetails={setSelectedDetail}
+          />
+        )}
 
         {/* Continue Watching Section (category tabs only so Home stops at Destaque) */}
         {activeFilter !== 'Todos' && continueWatchingItems.length > 0 && (
           <section
             aria-label="Continuar assistindo"
-            className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 pt-12 pb-4 space-y-6"
+            className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 pt-10 pb-2 space-y-6"
           >
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -408,10 +407,9 @@ export default function App() {
         {/* Category Catalog & Maintenance Bar (hidden on Home tab so only Destaque appears) */}
         {activeFilter !== 'Todos' && (
           <section
-            ref={catalogSectionRef}
             id="catalogo"
             aria-label="Catálogo Atos Prime"
-            className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 py-14 space-y-8"
+            className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 pt-10 pb-14 space-y-8"
           >
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="space-y-1.5">
@@ -507,16 +505,18 @@ export default function App() {
       {/* Quiet Editorial Footer */}
       <footer className="border-t border-white/[0.06] bg-[#08080A]">
         <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#A19E97]">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <img
-              src="/assets/logo-atos-prime.png"
-              alt="Logo Atos Prime"
+              src="/assets/logo-atos-prime-icon.png"
+              alt="Ícone Atos Prime"
               className="w-11 h-11 object-contain shrink-0"
             />
-            <span className="font-editorial text-base font-bold text-[#F5F3EF]">
-              Atos Prime
-            </span>
-            <span aria-hidden="true">·</span>
+            <img
+              src="/assets/logo-atos-prime-wordmark.png"
+              alt="Atos Prime"
+              className="h-4 sm:h-[18px] w-auto object-contain shrink-0"
+            />
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
             <span>Filmes, shorts, louvores e pregações para edificação cristã.</span>
           </div>
 
