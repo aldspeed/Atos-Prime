@@ -9,6 +9,9 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Sun,
+  SunDim,
+  Volume1,
   Volume2,
   VolumeX,
   X,
@@ -35,15 +38,32 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onSelectMedia,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const htmlVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioEngineRef = useRef<AmbientSoundtrackEngine | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const hudTimerRef = useRef<number | null>(null);
+  const gestureRef = useRef<{
+    side: 'left' | 'right';
+    startX: number;
+    startY: number;
+    startValue: number;
+    stageHeight: number;
+    active: boolean;
+    moved: boolean;
+  } | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(initialTime);
   const [duration, setDuration] = useState(item?.durationSeconds || 180);
   const [volume, setVolume] = useState(0.65);
+  const [brightness, setBrightness] = useState(1);
+  const [gestureHud, setGestureHud] = useState<{
+    type: 'volume' | 'brightness';
+    value: number;
+  } | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showCaptions, setShowCaptions] = useState(true);
@@ -100,10 +120,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   useEffect(() => {
     return () => {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+      }
       audioEngineRef.current?.destroy();
       audioEngineRef.current = null;
     };
   }, []);
+
+  // Reset brightness when closing/reopening the player modal
+  useEffect(() => {
+    if (!item) {
+      setBrightness(1);
+      setGestureHud(null);
+    }
+  }, [item]);
 
   // Native video sync
   useEffect(() => {
@@ -320,6 +351,134 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
+  const sendYouTubeCommand = (func: string, args: unknown[] = []) => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+  };
+
+  const showGestureHud = (type: 'volume' | 'brightness', value: number) => {
+    setGestureHud({ type, value });
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = null;
+    }
+  };
+
+  const scheduleHideHud = () => {
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+    }
+    hudTimerRef.current = window.setTimeout(() => {
+      setGestureHud(null);
+      hudTimerRef.current = null;
+    }, 850);
+  };
+
+  const applyVolume = (nextRaw: number) => {
+    const clamped = Math.max(0, Math.min(1, nextRaw));
+    setVolume(clamped);
+    if (clamped > 0 && isMuted) {
+      setIsMuted(false);
+    }
+    if (htmlVideoRef.current && hasNativeVideo) {
+      htmlVideoRef.current.volume = clamped;
+      htmlVideoRef.current.muted = clamped === 0;
+    }
+    if (youTubeId) {
+      sendYouTubeCommand('setVolume', [Math.round(clamped * 100)]);
+      if (clamped > 0) {
+        sendYouTubeCommand('unMute');
+      } else {
+        sendYouTubeCommand('mute');
+      }
+    }
+    return clamped;
+  };
+
+  const handleStageTouchStart = (
+    e: React.TouchEvent<HTMLElement>,
+    forcedSide?: 'left' | 'right'
+  ) => {
+    if (e.touches.length !== 1) {
+      gestureRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+
+    const side: 'left' | 'right' =
+      forcedSide ?? (touch.clientX - rect.left < rect.width / 2 ? 'left' : 'right');
+    gestureRef.current = {
+      side,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startValue: side === 'left' ? brightness : isMuted ? 0 : volume,
+      stageHeight: rect.height,
+      active: false,
+      moved: false,
+    };
+  };
+
+  const handleStageTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - g.startX;
+    const dy = g.startY - touch.clientY; // positive when swiping UP
+
+    if (!g.active) {
+      if (Math.abs(dy) < 10 && Math.abs(dx) < 10) return;
+      if (Math.abs(dy) >= Math.abs(dx) * 1.15) {
+        g.active = true;
+        g.moved = true;
+      } else {
+        // Horizontal drag — ignore for vertical volume/brightness gesture
+        gestureRef.current = null;
+        return;
+      }
+    }
+
+    const dragSpan = Math.max(180, Math.min(340, g.stageHeight * 0.6));
+    const delta = dy / dragSpan;
+
+    if (g.side === 'right') {
+      const nextVol = applyVolume(g.startValue + delta);
+      showGestureHud('volume', nextVol);
+    } else {
+      const nextBright = Math.max(0.2, Math.min(1.4, g.startValue + delta * 1.2));
+      setBrightness(nextBright);
+      showGestureHud('brightness', nextBright);
+    }
+  };
+
+  const handleStageTouchEnd = (fromYouTubeZone = false) => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    if (g?.active) {
+      scheduleHideHud();
+      return;
+    }
+    if (fromYouTubeZone && g && !g.moved && youTubeId) {
+      if (isPlaying) {
+        sendYouTubeCommand('pauseVideo');
+        setIsPlaying(false);
+      } else {
+        sendYouTubeCommand('playVideo');
+        setIsPlaying(true);
+      }
+    }
+  };
+
+  const handleStageTouchCancel = () => {
+    const wasActive = gestureRef.current?.active;
+    gestureRef.current = null;
+    if (wasActive) {
+      scheduleHideHud();
+    }
+  };
+
   const toggleFullscreen = async () => {
     if (!containerRef.current) return;
     try {
@@ -398,67 +557,146 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Stage */}
         <div className="relative flex-1 flex flex-col bg-black min-w-0">
-          <div className="relative flex-1 flex items-center justify-center overflow-hidden">
-            {youTubeId ? (
-              <iframe
-                src={`https://www.youtube.com/embed/${youTubeId}?autoplay=1&rel=0`}
-                title={item.title}
-                className="w-full h-full border-0"
-                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-                allowFullScreen
-              />
-            ) : hasNativeVideo ? (
-              <video
-                ref={htmlVideoRef}
-                src={item.videoUrl}
-                playsInline
-                onLoadedMetadata={(e) => {
-                  const vid = e.currentTarget;
-                  if (vid.duration && Number.isFinite(vid.duration)) {
-                    setDuration(vid.duration);
-                  }
-                  if (initialTime > 0 && initialTime < vid.duration) {
-                    vid.currentTime = initialTime;
-                  }
-                }}
-                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                onEnded={() => setIsPlaying(false)}
-                onError={() => setVideoLoadFailed(true)}
-                onClick={() => setIsPlaying((p) => !p)}
-                className="w-full h-full object-contain bg-black cursor-pointer"
-              />
-            ) : (
-              <div
-                className="relative w-full h-full flex items-center justify-center cursor-pointer"
-                onClick={() => setIsPlaying((p) => !p)}
-              >
-                <canvas
-                  ref={canvasRef}
-                  width={1280}
-                  height={720}
-                  className="w-full h-full object-cover"
+          <div
+            ref={stageRef}
+            className="relative flex-1 flex items-center justify-center overflow-hidden touch-none select-none"
+            onTouchStart={youTubeId ? undefined : (e) => handleStageTouchStart(e)}
+            onTouchMove={youTubeId ? undefined : handleStageTouchMove}
+            onTouchEnd={youTubeId ? undefined : () => handleStageTouchEnd(false)}
+            onTouchCancel={youTubeId ? undefined : handleStageTouchCancel}
+          >
+            {/* Media Layer with Brightness Filter */}
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={brightness !== 1 ? { filter: `brightness(${brightness})` } : undefined}
+            >
+              {youTubeId ? (
+                <iframe
+                  ref={iframeRef}
+                  src={`https://www.youtube.com/embed/${youTubeId}?autoplay=1&rel=0&enablejsapi=1`}
+                  title={item.title}
+                  className="w-full h-full border-0"
+                  allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                  allowFullScreen
                 />
+              ) : hasNativeVideo ? (
+                <video
+                  ref={htmlVideoRef}
+                  src={item.videoUrl}
+                  playsInline
+                  onLoadedMetadata={(e) => {
+                    const vid = e.currentTarget;
+                    if (vid.duration && Number.isFinite(vid.duration)) {
+                      setDuration(vid.duration);
+                    }
+                    if (initialTime > 0 && initialTime < vid.duration) {
+                      vid.currentTime = initialTime;
+                    }
+                  }}
+                  onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                  onEnded={() => setIsPlaying(false)}
+                  onError={() => setVideoLoadFailed(true)}
+                  onClick={() => setIsPlaying((p) => !p)}
+                  className="w-full h-full object-contain bg-black cursor-pointer"
+                />
+              ) : (
+                <div
+                  className="relative w-full h-full flex items-center justify-center cursor-pointer"
+                  onClick={() => setIsPlaying((p) => !p)}
+                >
+                  <canvas
+                    ref={canvasRef}
+                    width={1280}
+                    height={720}
+                    className="w-full h-full object-cover"
+                  />
 
-                {/* Top-left Scripture Overlay when chapter starts */}
-                {activeChapter?.verse && (
-                  <div className="absolute top-6 left-6 max-w-sm px-4 py-2.5 rounded-lg bg-[#08080A]/75 backdrop-blur-sm border border-white/10 pointer-events-none">
-                    <p className="text-xs font-medium text-[#E5A93B]">
-                      {activeChapter.title}
-                    </p>
-                    <p className="text-xs text-[#D2CEC5] mt-0.5">
-                      Referência: {activeChapter.verse}
-                    </p>
-                  </div>
-                )}
-
-                {/* Center Pause Indicator */}
-                {!isPlaying && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                    <div className="w-16 h-16 rounded-full bg-[#E5A93B] text-[#08080A] flex items-center justify-center shadow-xl">
-                      <Play className="w-7 h-7 fill-current ml-0.5" aria-hidden="true" />
+                  {/* Top-left Scripture Overlay when chapter starts */}
+                  {activeChapter?.verse && (
+                    <div className="absolute top-6 left-6 max-w-sm px-4 py-2.5 rounded-lg bg-[#08080A]/75 backdrop-blur-sm border border-white/10 pointer-events-none">
+                      <p className="text-xs font-medium text-[#E5A93B]">
+                        {activeChapter.title}
+                      </p>
+                      <p className="text-xs text-[#D2CEC5] mt-0.5">
+                        Referência: {activeChapter.verse}
+                      </p>
                     </div>
-                  </div>
+                  )}
+
+                  {/* Center Pause Indicator */}
+                  {!isPlaying && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                      <div className="w-16 h-16 rounded-full bg-[#E5A93B] text-[#08080A] flex items-center justify-center shadow-xl">
+                        <Play className="w-7 h-7 fill-current ml-0.5" aria-hidden="true" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Edge-safe vertical touch gesture zones for YouTube embeds
+                (leaves center play button & bottom YouTube controls freely clickable) */}
+            {youTubeId && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="absolute left-0 top-0 bottom-16 w-[34%] z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
+                  onTouchStart={(e) => handleStageTouchStart(e, 'left')}
+                  onTouchMove={handleStageTouchMove}
+                  onTouchEnd={() => handleStageTouchEnd(true)}
+                  onTouchCancel={handleStageTouchCancel}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute right-0 top-0 bottom-16 w-[34%] z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
+                  onTouchStart={(e) => handleStageTouchStart(e, 'right')}
+                  onTouchMove={handleStageTouchMove}
+                  onTouchEnd={() => handleStageTouchEnd(true)}
+                  onTouchCancel={handleStageTouchCancel}
+                />
+              </>
+            )}
+
+            {/* Touch Gesture HUD (Volume / Brightness) — outside brightness filter */}
+            {gestureHud && (
+              <div
+                aria-live="polite"
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none px-5 py-4 rounded-2xl bg-[#08080A]/85 backdrop-blur-md border border-white/15 flex flex-col items-center gap-2.5 min-w-[140px] shadow-2xl"
+              >
+                {gestureHud.type === 'volume' ? (
+                  gestureHud.value === 0 ? (
+                    <VolumeX className="w-6 h-6 text-[#E5A93B]" aria-hidden="true" />
+                  ) : gestureHud.value < 0.5 ? (
+                    <Volume1 className="w-6 h-6 text-[#E5A93B]" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-6 h-6 text-[#E5A93B]" aria-hidden="true" />
+                  )
+                ) : gestureHud.value < 0.7 ? (
+                  <SunDim className="w-6 h-6 text-[#E5A93B]" aria-hidden="true" />
+                ) : (
+                  <Sun className="w-6 h-6 text-[#E5A93B]" aria-hidden="true" />
                 )}
+
+                <div className="flex items-center justify-between w-full gap-4 text-xs font-medium text-[#D2CEC5]">
+                  <span>{gestureHud.type === 'volume' ? 'Volume' : 'Brilho'}</span>
+                  <span className="tabular-time text-[#F5F3EF] font-semibold">
+                    {Math.round(gestureHud.value * 100)}%
+                  </span>
+                </div>
+
+                <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-[#E5A93B] transition-[width] duration-75"
+                    style={{
+                      width: `${
+                        gestureHud.type === 'volume'
+                          ? Math.round(gestureHud.value * 100)
+                          : Math.round(((gestureHud.value - 0.2) / 1.2) * 100)
+                      }%`,
+                    }}
+                  />
+                </div>
               </div>
             )}
 

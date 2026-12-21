@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
@@ -39,6 +39,14 @@ function shuffleWithSeed<T>(items: T[], seed: number): T[] {
 }
 
 export default function App() {
+  const mobileTabRefs = useRef<Partial<Record<FilterTab, HTMLButtonElement | null>>>({});
+  const swipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    locked: 'horizontal' | 'vertical' | null;
+  } | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState(0);
 
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -237,12 +245,94 @@ export default function App() {
     return () => window.clearInterval(intervalId);
   }, [activeFilter, allItems.length, hasOpenModal, reshuffleSuggestions]);
 
-  const handleSelectTab = (tab: FilterTab) => {
+  const handleSelectTab = useCallback((tab: FilterTab) => {
     setActiveFilter(tab);
     if (tab === 'Todos') {
       reshuffleSuggestions();
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [reshuffleSuggestions]);
+
+  // Keep active mobile tab visible when switching tabs via click or swipe
+  useEffect(() => {
+    const activeBtn = mobileTabRefs.current[activeFilter];
+    if (activeBtn) {
+      activeBtn.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [activeFilter]);
+
+  const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (hasOpenModal || e.touches.length !== 1) {
+      swipeRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('input, textarea, select, [data-no-swipe]')) {
+      swipeRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    swipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      locked: null,
+    };
+  };
+
+  const handleMainTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const state = swipeRef.current;
+    if (!state || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+
+    if (!state.locked) {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      state.locked = Math.abs(dx) > Math.abs(dy) * 1.35 ? 'horizontal' : 'vertical';
+    }
+
+    if (state.locked === 'horizontal') {
+      const idx = CATALOG_TABS.indexOf(activeFilter);
+      const atStart = idx === 0 && dx > 0;
+      const atEnd = idx === CATALOG_TABS.length - 1 && dx < 0;
+      const damp = atStart || atEnd ? 0.2 : 0.45;
+      setSwipeOffset(Math.max(-36, Math.min(36, dx * damp)));
+    }
+  };
+
+  const handleMainTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const state = swipeRef.current;
+    swipeRef.current = null;
+    setSwipeOffset(0);
+
+    if (!state || state.locked !== 'horizontal' || hasOpenModal) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+    const dt = Date.now() - state.startTime;
+
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.3 || dt > 750) {
+      return;
+    }
+
+    const currentIndex = CATALOG_TABS.indexOf(activeFilter);
+    if (dx < 0 && currentIndex < CATALOG_TABS.length - 1) {
+      handleSelectTab(CATALOG_TABS[currentIndex + 1]);
+    } else if (dx > 0 && currentIndex > 0) {
+      handleSelectTab(CATALOG_TABS[currentIndex - 1]);
+    }
+  };
+
+  const handleMainTouchCancel = () => {
+    swipeRef.current = null;
+    setSwipeOffset(0);
   };
 
   const toggleWatchlist = useCallback((id: string) => {
@@ -329,12 +419,18 @@ export default function App() {
       />
 
       {/* Mobile / Tablet Tabs Strip (non-sticky so sticky height remains <= 15% of viewport) */}
-      <div className="lg:hidden border-b border-white/[0.06] bg-[#0B0B0E] px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto">
+      <div
+        data-no-swipe
+        className="lg:hidden border-b border-white/[0.06] bg-[#0B0B0E] px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto"
+      >
         {CATALOG_TABS.map((tab) => {
           const isActive = activeFilter === tab;
           return (
             <button
               key={tab}
+              ref={(el) => {
+                mobileTabRefs.current[tab] = el;
+              }}
               type="button"
               onClick={() => handleSelectTab(tab)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
@@ -349,7 +445,21 @@ export default function App() {
         })}
       </div>
 
-      <main className="flex-1 flex flex-col">
+      <main
+        className="flex-1 flex flex-col overflow-x-hidden"
+        onTouchStart={handleMainTouchStart}
+        onTouchMove={handleMainTouchMove}
+        onTouchEnd={handleMainTouchEnd}
+        onTouchCancel={handleMainTouchCancel}
+      >
+        <div
+          className={`flex-1 flex flex-col ${
+            swipeOffset === 0 ? 'transition-transform duration-200 ease-out' : ''
+          }`}
+          style={
+            swipeOffset !== 0 ? { transform: `translateX(${swipeOffset}px)` } : undefined
+          }
+        >
         {/* Dominant Hero Focal Anchor (Home tab only) */}
         {activeFilter === 'Todos' && (
           <HeroSection
@@ -500,6 +610,7 @@ export default function App() {
 
           </section>
         )}
+        </div>
       </main>
 
       {/* Quiet Editorial Footer */}
