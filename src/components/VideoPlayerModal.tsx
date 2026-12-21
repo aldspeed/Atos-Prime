@@ -136,6 +136,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   }, [item]);
 
+  // Keep fullscreen icon synced with browser fullscreen state
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+    };
+  }, []);
+
   // Native video sync
   useEffect(() => {
     const videoEl = htmlVideoRef.current;
@@ -453,21 +466,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
-  const handleStageTouchEnd = (fromYouTubeZone = false) => {
+  const handleStageTouchEnd = () => {
     const g = gestureRef.current;
     gestureRef.current = null;
     if (g?.active) {
       scheduleHideHud();
-      return;
-    }
-    if (fromYouTubeZone && g && !g.moved && youTubeId) {
-      if (isPlaying) {
-        sendYouTubeCommand('pauseVideo');
-        setIsPlaying(false);
-      } else {
-        sendYouTubeCommand('playVideo');
-        setIsPlaying(true);
-      }
     }
   };
 
@@ -482,11 +485,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const toggleFullscreen = async () => {
     if (!containerRef.current) return;
     try {
-      if (!document.fullscreenElement) {
-        await containerRef.current.requestFullscreen();
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const el = containerRef.current as HTMLDivElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+        }
         setIsFullscreen(true);
       } else {
-        await document.exitFullscreen();
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
         setIsFullscreen(false);
       }
     } catch {
@@ -534,6 +552,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-medium text-[#D2CEC5] hover:text-[#F5F3EF] transition-colors cursor-pointer min-h-[36px]"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-[#E5A93B]" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-[#E5A93B]" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {isFullscreen ? 'Normal' : 'Tela cheia'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowSidebar((s) => !s)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-medium text-[#D2CEC5] transition-colors cursor-pointer min-h-[36px]"
           >
@@ -559,16 +594,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         <div className="relative flex-1 flex flex-col bg-black min-w-0">
           <div
             ref={stageRef}
-            className="relative flex-1 flex items-center justify-center overflow-hidden touch-none select-none"
-            onTouchStart={youTubeId ? undefined : (e) => handleStageTouchStart(e)}
-            onTouchMove={youTubeId ? undefined : handleStageTouchMove}
-            onTouchEnd={youTubeId ? undefined : () => handleStageTouchEnd(false)}
-            onTouchCancel={youTubeId ? undefined : handleStageTouchCancel}
+            className="relative flex-1 flex items-center justify-center overflow-hidden touch-none select-none bg-black"
+            onTouchStart={(e) => handleStageTouchStart(e)}
+            onTouchMove={handleStageTouchMove}
+            onTouchEnd={handleStageTouchEnd}
+            onTouchCancel={handleStageTouchCancel}
           >
-            {/* Media Layer with Brightness Filter */}
+            {/* Media Layer (filter only applied when boosting brightness > 100% so dimming never interferes with iframe fullscreen) */}
             <div
-              className="w-full h-full flex items-center justify-center"
-              style={brightness !== 1 ? { filter: `brightness(${brightness})` } : undefined}
+              className={
+                youTubeId && item.category !== 'Shorts'
+                  ? 'relative w-full aspect-video max-h-full flex items-center justify-center'
+                  : 'relative w-full h-full flex items-center justify-center'
+              }
+              style={brightness > 1 ? { filter: `brightness(${brightness})` } : undefined}
             >
               {youTubeId ? (
                 <iframe
@@ -633,29 +672,31 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   )}
                 </div>
               )}
+
+              {/* Edge-safe vertical touch gesture rails for YouTube embeds
+                  (transparent capture strips bubbling to stageRef; leaves center play button,
+                   top-right actions, and bottom bar including fullscreen 100% clear) */}
+              {youTubeId && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="absolute left-0 top-14 bottom-20 w-[22%] z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute right-0 top-14 bottom-20 w-[22%] z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
+                  />
+                </>
+              )}
             </div>
 
-            {/* Edge-safe vertical touch gesture zones for YouTube embeds
-                (leaves center play button & bottom YouTube controls freely clickable) */}
-            {youTubeId && (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="absolute left-0 top-0 bottom-16 w-[34%] z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
-                  onTouchStart={(e) => handleStageTouchStart(e, 'left')}
-                  onTouchMove={handleStageTouchMove}
-                  onTouchEnd={() => handleStageTouchEnd(true)}
-                  onTouchCancel={handleStageTouchCancel}
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute right-0 top-0 bottom-16 w-[34%] z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
-                  onTouchStart={(e) => handleStageTouchStart(e, 'right')}
-                  onTouchMove={handleStageTouchMove}
-                  onTouchEnd={() => handleStageTouchEnd(true)}
-                  onTouchCancel={handleStageTouchCancel}
-                />
-              </>
+            {/* Smooth dimming layer when brightness < 100% (never alters iframe stacking context) */}
+            {brightness < 1 && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-black pointer-events-none z-[15]"
+                style={{ opacity: Math.max(0, Math.min(0.8, 1 - brightness)) }}
+              />
             )}
 
             {/* Touch Gesture HUD (Volume / Brightness) — outside brightness filter */}
