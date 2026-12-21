@@ -792,10 +792,15 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         {/* Header */}
         <div className="sticky top-0 z-10 bg-[#111115] px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/assets/logo-atos-prime.png"
+              alt="Logo Atos Prime"
+              className="w-10 h-10 object-contain shrink-0"
+            />
             {showUnlockedPanel ? (
-              <ShieldCheck className="w-5 h-5 text-[#E5A93B] shrink-0" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 text-[#E5A93B] shrink-0" aria-hidden="true" />
             ) : (
-              <Lock className="w-5 h-5 text-[#E5A93B] shrink-0" aria-hidden="true" />
+              <Lock className="w-4 h-4 text-[#E5A93B] shrink-0" aria-hidden="true" />
             )}
             <h2
               id="maintenance-modal-title"

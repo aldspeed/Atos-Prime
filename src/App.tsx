@@ -7,7 +7,7 @@ import {
   orderBy,
   query,
 } from 'firebase/firestore';
-import { Shuffle, Trash2, Wrench } from 'lucide-react';
+import { Trash2, Wrench } from 'lucide-react';
 import { GOSPEL_CATALOG } from './catalog';
 import { MediaCategory, MediaItem, PosterMotif, WatchProgressRecord } from './types/media';
 import { CATALOG_TABS, FilterTab, TopBar } from './components/TopBar';
@@ -189,14 +189,6 @@ export default function App() {
     [shuffledItems]
   );
 
-  const suggestedHomeItems = useMemo(() => {
-    if (allItems.length <= 6) return shuffledItems;
-    const withoutFeatured = featuredItem
-      ? shuffledItems.filter((item) => item.id !== featuredItem.id)
-      : shuffledItems;
-    return withoutFeatured.slice(0, 6);
-  }, [allItems.length, shuffledItems, featuredItem]);
-
   const continueWatchingItems = useMemo(() => {
     return Object.values(progressMap)
       .filter((rec) => rec.currentTime >= 3 && rec.currentTime < rec.durationSeconds - 3)
@@ -206,12 +198,12 @@ export default function App() {
   }, [progressMap, allItems]);
 
   const filteredItems = useMemo(() => {
-    if (activeFilter === 'Todos') return suggestedHomeItems;
+    if (activeFilter === 'Todos') return [];
     if (activeFilter === 'Minha Lista') {
       return allItems.filter((item) => watchlist.includes(item.id));
     }
     return allItems.filter((item) => item.category === activeFilter);
-  }, [allItems, activeFilter, watchlist, suggestedHomeItems]);
+  }, [allItems, activeFilter, watchlist]);
 
   const reshuffleSuggestions = useCallback(() => {
     setShuffleSeed((prev) => {
@@ -360,23 +352,23 @@ export default function App() {
         })}
       </div>
 
-      <main className="flex-1">
+      <main className="flex-1 flex flex-col">
         {/* Dominant Hero Focal Anchor */}
         <HeroSection
           item={featuredItem}
           inWatchlist={featuredItem ? watchlist.includes(featuredItem.id) : false}
           resumeTime={featuredItem ? progressMap[featuredItem.id]?.currentTime : undefined}
+          isHomeOnly={activeFilter === 'Todos'}
           onPlay={handlePlay}
           onToggleWatchlist={toggleWatchlist}
           onOpenDetails={setSelectedDetail}
-          onOpenMaintenance={() => setIsMaintenanceOpen(true)}
         />
 
-        {/* Continue Watching Section (only visible with active watch history) */}
-        {continueWatchingItems.length > 0 && (
+        {/* Continue Watching Section (category tabs only so Home stops at Destaque) */}
+        {activeFilter !== 'Todos' && continueWatchingItems.length > 0 && (
           <section
             aria-label="Continuar assistindo"
-            className="max-w-[1360px] mx-auto px-5 sm:px-8 pt-12 pb-4 space-y-6"
+            className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 pt-12 pb-4 space-y-6"
           >
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -413,50 +405,26 @@ export default function App() {
           </section>
         )}
 
-        {/* Primary Catalog & Maintenance Bar */}
-        <section
-          ref={catalogSectionRef}
-          id="catalogo"
-          aria-label="Catálogo Atos Prime"
-          className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 space-y-8"
-        >
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="space-y-1.5">
-              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F3EF]">
-                {activeFilter === 'Minha Lista'
-                  ? 'Minha Lista Salva'
-                  : activeFilter === 'Todos'
-                  ? 'Sugestões para Você'
-                  : activeFilter}
-              </h2>
-              <p className="text-sm text-[#A19E97]">
-                {activeFilter === 'Todos'
-                  ? 'Sugestões aleatórias atualizadas automaticamente a cada 5 segundos.'
-                  : 'Filmes de fé, shorts edificantes, louvor, pregações e conteúdos cristãos.'}
-              </p>
+        {/* Category Catalog & Maintenance Bar (hidden on Home tab so only Destaque appears) */}
+        {activeFilter !== 'Todos' && (
+          <section
+            ref={catalogSectionRef}
+            id="catalogo"
+            aria-label="Catálogo Atos Prime"
+            className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 py-14 space-y-8"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="space-y-1.5">
+                <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F3EF]">
+                  {activeFilter === 'Minha Lista'
+                    ? 'Minha Lista Salva'
+                    : activeFilter}
+                </h2>
+                <p className="text-sm text-[#A19E97]">
+                  Filmes de fé, shorts edificantes, louvores, pregações e conteúdos cristãos.
+                </p>
+              </div>
             </div>
-
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              {activeFilter === 'Todos' && allItems.length > 1 && (
-                <button
-                  type="button"
-                  onClick={reshuffleSuggestions}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-semibold text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
-                >
-                  <Shuffle className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
-                  <span>Novas sugestões</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsMaintenanceOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-semibold text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
-              >
-                <Wrench className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
-                <span>Manutenção</span>
-              </button>
-            </div>
-          </div>
 
           {catalogLoading ? (
             <div className="py-16 px-6 text-center rounded-2xl bg-[#111115] border border-white/[0.07]">
@@ -470,16 +438,8 @@ export default function App() {
                     Nenhum vídeo cadastrado ainda
                   </p>
                   <p className="text-sm text-[#A19E97] max-w-md mx-auto">
-                    O catálogo do Atos Prime está pronto. Entre na área de Manutenção para cadastrar filmes, shorts, louvores ou pregações na nuvem.
+                    O catálogo do Atos Prime está pronto. Acesse a área de manutenção no rodapé para cadastrar filmes, shorts, louvores ou pregações na nuvem.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsMaintenanceOpen(true)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E5A93B] hover:bg-[#EDA829] text-[#08080A] font-semibold text-sm transition-colors cursor-pointer"
-                  >
-                    <Wrench className="w-4 h-4" aria-hidden="true" />
-                    <span>Abrir Manutenção</span>
-                  </button>
                 </>
               ) : activeFilter === 'Minha Lista' ? (
                 <>
@@ -503,16 +463,9 @@ export default function App() {
                     Nenhum vídeo na aba {activeFilter}
                   </p>
                   <p className="text-sm text-[#A19E97] max-w-md mx-auto">
-                    Você pode cadastrar um novo conteúdo nesta categoria pela área de Manutenção.
+                    Você pode cadastrar um novo conteúdo nesta categoria pela área de manutenção no rodapé.
                   </p>
-                  <div className="flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setIsMaintenanceOpen(true)}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E5A93B] text-[#08080A] font-semibold text-sm cursor-pointer"
-                    >
-                      <span>Adicionar em Manutenção</span>
-                    </button>
+                  <div className="flex items-center justify-center">
                     <button
                       type="button"
                       onClick={() => handleSelectTab('Todos')}
@@ -547,73 +500,34 @@ export default function App() {
             </div>
           )}
 
-          {activeFilter === 'Todos' && !catalogLoading && allItems.length > 6 && (
-            <div className="pt-10 border-t border-white/[0.06] space-y-6">
-              <div className="space-y-1">
-                <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#F5F3EF]">
-                  Catálogo Completo
-                </h3>
-                <p className="text-sm text-[#A19E97]">
-                  Todos os títulos disponíveis no Atos Prime.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {allItems.map((item) => (
-                  <MediaCard
-                    key={`all-${item.id}`}
-                    item={item}
-                    inWatchlist={watchlist.includes(item.id)}
-                    progressSeconds={progressMap[item.id]?.currentTime}
-                    onPlay={handlePlay}
-                    onOpenDetails={setSelectedDetail}
-                    onToggleWatchlist={toggleWatchlist}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
+          </section>
+        )}
       </main>
 
       {/* Quiet Editorial Footer */}
       <footer className="border-t border-white/[0.06] bg-[#08080A]">
         <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#A19E97]">
           <div className="flex items-center gap-3">
+            <img
+              src="/assets/logo-atos-prime.png"
+              alt="Logo Atos Prime"
+              className="w-11 h-11 object-contain shrink-0"
+            />
             <span className="font-editorial text-base font-bold text-[#F5F3EF]">
               Atos Prime
             </span>
             <span aria-hidden="true">·</span>
-            <span>Filmes, shorts, louvor e pregações para edificação cristã.</span>
+            <span>Filmes, shorts, louvores e pregações para edificação cristã.</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5">
-            <button
-              type="button"
-              onClick={() => handleSelectTab('Filmes')}
-              className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
-            >
-              Filmes
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('Shorts')}
-              className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
-            >
-              Shorts
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('Louvores')}
-              className="hover:text-[#F5F3EF] transition-colors cursor-pointer"
-            >
-              Louvores
-            </button>
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={() => setIsMaintenanceOpen(true)}
-              className="hover:text-[#E5A93B] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-semibold text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
             >
-              Manutenção
+              <Wrench className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+              <span>Manutenção</span>
             </button>
           </div>
         </div>

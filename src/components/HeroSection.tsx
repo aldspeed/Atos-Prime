@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, Check, Info, Play, Wrench } from 'lucide-react';
+import { Bookmark, Check, Info, Play } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
 
@@ -7,10 +7,10 @@ interface HeroSectionProps {
   item: MediaItem | null;
   inWatchlist: boolean;
   resumeTime?: number;
+  isHomeOnly?: boolean;
   onPlay: (item: MediaItem, startTime?: number) => void;
   onToggleWatchlist: (id: string) => void;
   onOpenDetails: (item: MediaItem) => void;
-  onOpenMaintenance: () => void;
 }
 
 const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_evangelico_graca_1797510620366.jpg';
@@ -19,10 +19,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   item,
   inWatchlist,
   resumeTime,
+  isHomeOnly = false,
   onPlay,
   onToggleWatchlist,
   onOpenDetails,
-  onOpenMaintenance,
 }) => {
   const [imgError, setImgError] = useState(false);
 
@@ -34,7 +34,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     return (
       <section
         aria-label="Boas-vindas ao Atos Prime"
-        className="relative w-full min-h-[460px] lg:min-h-[540px] flex items-end overflow-hidden bg-[#08080A] border-b border-white/[0.06]"
+        className={`relative w-full ${
+          isHomeOnly ? 'min-h-[calc(100vh-9.5rem)]' : 'min-h-[460px] lg:min-h-[540px]'
+        } flex items-end overflow-hidden bg-[#08080A] border-b border-white/[0.06]`}
       >
         <div className="absolute inset-0">
           {!imgError ? (
@@ -82,19 +84,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </h1>
 
             <p className="text-base sm:text-lg text-[#D2CEC5] leading-relaxed max-w-xl">
-              O catálogo está pronto para receber seus conteúdos. Acesse a área de manutenção para cadastrar filmes, shorts, louvores e pregações.
+              O catálogo está pronto para receber seus conteúdos. Acesse a área de manutenção no rodapé para cadastrar filmes, shorts, louvores e pregações.
             </p>
-
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={onOpenMaintenance}
-                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-lg bg-[#E5A93B] hover:bg-[#EDA829] text-[#08080A] font-semibold text-sm sm:text-base transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5F3EF]"
-              >
-                <Wrench className="w-4 h-4" aria-hidden="true" />
-                <span>Abrir Manutenção</span>
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -104,7 +95,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section
       aria-label="Destaque principal"
-      className="relative w-full min-h-[540px] lg:min-h-[640px] flex items-end overflow-hidden bg-[#08080A] border-b border-white/[0.06]"
+      className={`relative w-full ${
+        isHomeOnly
+          ? 'min-h-[calc(100vh-9.5rem)]'
+          : 'min-h-[540px] lg:min-h-[640px]'
+      } flex items-end overflow-hidden bg-[#08080A] border-b border-white/[0.06]`}
     >
       {/* Background visual */}
       <div className="absolute inset-0">
