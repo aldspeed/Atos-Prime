@@ -101,6 +101,10 @@
           "type": "boolean",
           "description": "Indica conteúdo cadastrado via manutenção."
         },
+        "likesCount": {
+          "type": "integer",
+          "description": "Quantidade acumulada de curtidas (joinha) do vídeo."
+        },
         "ownerUid": {
           "type": "string",
           "minLength": 1,

@@ -48,6 +48,8 @@ export interface MediaItem {
   subtitles: SubtitleCue[];
   videoUrl?: string;
   isCustom?: boolean;
+  createdAtMs?: number;
+  likesCount?: number;
 }
 
 export interface WatchProgressRecord {

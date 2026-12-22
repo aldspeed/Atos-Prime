@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, Check, Play } from 'lucide-react';
+import { Bookmark, Check, Play, ThumbsUp } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
 import { formatTimecode } from '../utils/formatters';
@@ -7,21 +7,27 @@ import { formatTimecode } from '../utils/formatters';
 interface MediaCardProps {
   item: MediaItem;
   inWatchlist: boolean;
+  isLiked?: boolean;
+  likesCount?: number;
   progressSeconds?: number;
   isVertical?: boolean;
   onPlay: (item: MediaItem, startTime?: number) => void;
   onOpenDetails: (item: MediaItem) => void;
   onToggleWatchlist: (id: string) => void;
+  onToggleLike?: (item: MediaItem) => void;
 }
 
 export const MediaCard: React.FC<MediaCardProps> = ({
   item,
   inWatchlist,
+  isLiked = false,
+  likesCount = 0,
   progressSeconds,
   isVertical = false,
   onPlay,
   onOpenDetails,
   onToggleWatchlist,
+  onToggleLike,
 }) => {
   const [imgError, setImgError] = useState(false);
 
@@ -141,15 +147,38 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           </p>
         </div>
 
-        <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-xs text-[#A19E97]">
-          <span className="truncate max-w-[65%]">{item.directorOrMinister}</span>
-          {progressSeconds && progressSeconds > 0 ? (
-            <span className="tabular-time text-[#E5A93B]">
-              em {formatTimecode(progressSeconds)}
-            </span>
-          ) : (
-            <span className="truncate">{item.scriptureRef}</span>
-          )}
+        <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs text-[#A19E97]">
+          <span className="truncate">{item.directorOrMinister}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {progressSeconds && progressSeconds > 0 && (
+              <span className="tabular-time text-[#E5A93B]">
+                em {formatTimecode(progressSeconds)}
+              </span>
+            )}
+            {onToggleLike && (
+              <button
+                type="button"
+                onClick={() => onToggleLike(item)}
+                aria-label={
+                  isLiked
+                    ? `Remover curtida de ${item.title}`
+                    : `Curtir ${item.title}`
+                }
+                aria-pressed={isLiked}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer min-h-[28px] ${
+                  isLiked
+                    ? 'bg-[#E5A93B]/15 border-[#E5A93B]/50 text-[#E5A93B]'
+                    : 'bg-transparent hover:bg-white/[0.06] border-white/10 text-[#D2CEC5] hover:text-[#F5F3EF]'
+                }`}
+              >
+                <ThumbsUp
+                  className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="tabular-nums">{likesCount}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </article>

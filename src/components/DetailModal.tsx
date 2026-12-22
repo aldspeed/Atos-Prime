@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, Check, Play, X } from 'lucide-react';
+import { Bookmark, Check, Play, ThumbsUp, X } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
 import { formatTimecode } from '../utils/formatters';
@@ -7,19 +7,25 @@ import { formatTimecode } from '../utils/formatters';
 interface DetailModalProps {
   item: MediaItem | null;
   inWatchlist: boolean;
+  isLiked?: boolean;
+  likesCount?: number;
   progressSeconds?: number;
   onClose: () => void;
   onPlay: (item: MediaItem, startTime?: number) => void;
   onToggleWatchlist: (id: string) => void;
+  onToggleLike?: (item: MediaItem) => void;
 }
 
 export const DetailModal: React.FC<DetailModalProps> = ({
   item,
   inWatchlist,
+  isLiked = false,
+  likesCount = 0,
   progressSeconds,
   onClose,
   onPlay,
   onToggleWatchlist,
+  onToggleLike,
 }) => {
   const [imgError, setImgError] = useState(false);
 
@@ -141,6 +147,25 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </>
               )}
             </button>
+            {onToggleLike && (
+              <button
+                type="button"
+                onClick={() => onToggleLike(item)}
+                aria-label={isLiked ? 'Remover curtida' : 'Curtir vídeo'}
+                aria-pressed={isLiked}
+                className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg border font-medium text-sm transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] ${
+                  isLiked
+                    ? 'bg-[#E5A93B]/20 border-[#E5A93B]/60 text-[#E5A93B]'
+                    : 'bg-[#18181D] hover:bg-[#222229] border-white/10 text-[#F5F3EF]'
+                }`}
+              >
+                <ThumbsUp
+                  className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="tabular-nums">{likesCount}</span>
+              </button>
+            )}
           </div>
 
           {/* Synopsis & Verse */}

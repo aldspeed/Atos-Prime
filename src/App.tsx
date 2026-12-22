@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
+  doc,
+  increment,
   limit,
   onSnapshot,
   orderBy,
   query,
+  updateDoc,
 } from 'firebase/firestore';
 import { Trash2, Wrench } from 'lucide-react';
 import { GOSPEL_CATALOG } from './catalog';
@@ -17,10 +20,13 @@ import { DetailModal } from './components/DetailModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { SearchModal } from './components/SearchModal';
 import { MaintenanceModal } from './components/MaintenanceModal';
+import { ShortsPlayer } from './components/ShortsPlayer';
 import { OperationType, auth, db, handleFirestoreError } from './firebase';
 
 const STORAGE_WATCHLIST = 'atosprime_watchlist_v1';
 const STORAGE_PROGRESS = 'atosprime_progress_v1';
+const STORAGE_LIKED = 'atosprime_liked_v1';
+const STORAGE_LOCAL_LIKES = 'atosprime_local_likes_v1';
 
 function shuffleWithSeed<T>(items: T[], seed: number): T[] {
   const copy = [...items];
@@ -72,6 +78,24 @@ export default function App() {
     }
   });
 
+  const [likedIds, setLikedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_LIKED);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [localLikesMap, setLocalLikesMap] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_LOCAL_LIKES);
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+
   const [activeFilter, setActiveFilter] = useState<FilterTab>('Todos');
   const [shuffleSeed, setShuffleSeed] = useState<number>(() =>
     Math.floor(Math.random() * 1_000_000) + 1
@@ -83,6 +107,9 @@ export default function App() {
   } | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMaintenanceOpen, setIsMaintenanceOpen] = useState(false);
+  const [shortsViewMode, setShortsViewMode] = useState<'player' | 'grid'>('player');
+  const [shortsSessionKey, setShortsSessionKey] = useState(0);
+  const [shortsInitialId, setShortsInitialId] = useState<string | null>(null);
 
   // Firebase Auth Readiness Gate
   useEffect(() => {
@@ -110,6 +137,26 @@ export default function App() {
           const normalizedCategory = (
             rawCategory === 'Louvor' ? 'Louvores' : rawCategory
           ) as MediaCategory;
+          const rawCreatedAt = data.createdAt;
+          let createdAtMs: number | undefined;
+          if (
+            rawCreatedAt &&
+            typeof (rawCreatedAt as { toMillis?: () => number }).toMillis === 'function'
+          ) {
+            createdAtMs = (rawCreatedAt as { toMillis: () => number }).toMillis();
+          } else if (rawCreatedAt instanceof Date) {
+            createdAtMs = rawCreatedAt.getTime();
+          } else if (typeof rawCreatedAt === 'number' && Number.isFinite(rawCreatedAt)) {
+            createdAtMs = rawCreatedAt;
+          } else if (typeof rawCreatedAt === 'string') {
+            const parsed = Date.parse(rawCreatedAt);
+            if (Number.isFinite(parsed)) createdAtMs = parsed;
+          }
+          if (!createdAtMs) {
+            const idMatch = /^(?:video|local)-(\d{10,})$/.exec(docSnap.id);
+            if (idMatch) createdAtMs = Number(idMatch[1]);
+          }
+
           return {
             id: docSnap.id,
             title: String(data.title ?? ''),
@@ -135,6 +182,11 @@ export default function App() {
                 : undefined,
             videoUrl: typeof data.videoUrl === 'string' ? data.videoUrl : undefined,
             isCustom: Boolean(data.isCustom),
+            createdAtMs,
+            likesCount:
+              typeof data.likesCount === 'number' && Number.isFinite(data.likesCount)
+                ? Math.max(0, Math.floor(data.likesCount))
+                : 0,
             chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
             subtitles: [],
           };
@@ -159,6 +211,23 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [watchlist]);
+
+  // Persist liked IDs and local video like counts
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LIKED, JSON.stringify(likedIds));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [likedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LOCAL_LIKES, JSON.stringify(localLikesMap));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [localLikesMap]);
 
   // Persist progress
   useEffect(() => {
@@ -249,6 +318,10 @@ export default function App() {
     setActiveFilter(tab);
     if (tab === 'Todos') {
       reshuffleSuggestions();
+    } else if (tab === 'Shorts') {
+      setShortsInitialId(null);
+      setShortsViewMode('player');
+      setShortsSessionKey((k) => k + 1);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [reshuffleSuggestions]);
@@ -340,6 +413,84 @@ export default function App() {
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   }, []);
+
+  const getItemLikesCount = useCallback(
+    (item: MediaItem | null | undefined): number => {
+      if (!item) return 0;
+      if (item.id.startsWith('local-')) {
+        return localLikesMap[item.id] ?? item.likesCount ?? 0;
+      }
+      return item.likesCount ?? 0;
+    },
+    [localLikesMap]
+  );
+
+  const handleToggleLike = useCallback(
+    (item: MediaItem) => {
+      const alreadyLiked = likedIds.includes(item.id);
+      const delta = alreadyLiked ? -1 : 1;
+
+      setLikedIds((prev) =>
+        alreadyLiked ? prev.filter((id) => id !== item.id) : [...prev, item.id]
+      );
+
+      if (item.id.startsWith('local-')) {
+        setLocalLikesMap((prev) => {
+          const current = prev[item.id] ?? item.likesCount ?? 0;
+          return { ...prev, [item.id]: Math.max(0, current + delta) };
+        });
+        return;
+      }
+
+      const currentCloudCount = item.likesCount ?? 0;
+      if (delta === -1 && currentCloudCount <= 0) {
+        return;
+      }
+
+      const nextCount = Math.max(0, currentCloudCount + delta);
+
+      // Optimistic update across catalog and open modals
+      setCloudVideos((prev) =>
+        prev.map((v) => (v.id === item.id ? { ...v, likesCount: nextCount } : v))
+      );
+      setSelectedDetail((prev) =>
+        prev?.id === item.id ? { ...prev, likesCount: nextCount } : prev
+      );
+      setPlayingState((prev) =>
+        prev?.item.id === item.id
+          ? { ...prev, item: { ...prev.item, likesCount: nextCount } }
+          : prev
+      );
+
+      void updateDoc(doc(db, 'videos', item.id), {
+        likesCount: increment(delta),
+      }).catch((error) => {
+        // Revert optimistic update on failure
+        setLikedIds((prev) =>
+          alreadyLiked ? [...prev, item.id] : prev.filter((id) => id !== item.id)
+        );
+        setCloudVideos((prev) =>
+          prev.map((v) =>
+            v.id === item.id ? { ...v, likesCount: currentCloudCount } : v
+          )
+        );
+        setSelectedDetail((prev) =>
+          prev?.id === item.id ? { ...prev, likesCount: currentCloudCount } : prev
+        );
+        setPlayingState((prev) =>
+          prev?.item.id === item.id
+            ? { ...prev, item: { ...prev.item, likesCount: currentCloudCount } }
+            : prev
+        );
+        try {
+          handleFirestoreError(error, OperationType.UPDATE, `videos/${item.id}`);
+        } catch {
+          // Swallow after structured error logging
+        }
+      });
+    },
+    [likedIds]
+  );
 
   const handleProgressUpdate = useCallback(
     (mediaId: string, currentTime: number, durationSeconds: number) => {
@@ -465,16 +616,36 @@ export default function App() {
           <HeroSection
             item={featuredItem}
             inWatchlist={featuredItem ? watchlist.includes(featuredItem.id) : false}
+            isLiked={featuredItem ? likedIds.includes(featuredItem.id) : false}
+            likesCount={getItemLikesCount(featuredItem)}
             resumeTime={featuredItem ? progressMap[featuredItem.id]?.currentTime : undefined}
             isHomeOnly
             onPlay={handlePlay}
             onToggleWatchlist={toggleWatchlist}
+            onToggleLike={handleToggleLike}
             onOpenDetails={setSelectedDetail}
           />
         )}
 
-        {/* Continue Watching Section (category tabs only so Home stops at Destaque) */}
-        {activeFilter !== 'Todos' && continueWatchingItems.length > 0 && (
+        {/* Automatic Continuous Random Shorts Player (swipe up = new, swipe down = previous) */}
+        {isShortsView && !catalogLoading && filteredItems.length > 0 && shortsViewMode === 'player' && (
+          <ShortsPlayer
+            items={filteredItems}
+            watchlist={watchlist}
+            likedIds={likedIds}
+            localLikesMap={localLikesMap}
+            pausedByModal={hasOpenModal}
+            onToggleWatchlist={toggleWatchlist}
+            onToggleLike={handleToggleLike}
+            initialItemId={shortsInitialId}
+            sessionKey={shortsSessionKey}
+          />
+        )}
+
+        {/* Continue Watching Section (category tabs only; hidden in Shorts player mode) */}
+        {activeFilter !== 'Todos' &&
+          !(isShortsView && shortsViewMode === 'player' && filteredItems.length > 0) &&
+          continueWatchingItems.length > 0 && (
           <section
             aria-label="Continuar assistindo"
             className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 pt-10 pb-2 space-y-6"
@@ -504,24 +675,28 @@ export default function App() {
                   key={`resume-${item.id}`}
                   item={item}
                   inWatchlist={watchlist.includes(item.id)}
+                  isLiked={likedIds.includes(item.id)}
+                  likesCount={getItemLikesCount(item)}
                   progressSeconds={progressMap[item.id]?.currentTime}
                   onPlay={handlePlay}
                   onOpenDetails={setSelectedDetail}
                   onToggleWatchlist={toggleWatchlist}
+                  onToggleLike={handleToggleLike}
                 />
               ))}
             </div>
           </section>
         )}
 
-        {/* Category Catalog & Maintenance Bar (hidden on Home tab so only Destaque appears) */}
-        {activeFilter !== 'Todos' && (
+        {/* Category Catalog & Maintenance Bar (hidden on Home tab and while Shorts auto-player is active) */}
+        {activeFilter !== 'Todos' &&
+          !(isShortsView && shortsViewMode === 'player' && !catalogLoading && filteredItems.length > 0) && (
           <section
             id="catalogo"
             aria-label="Catálogo Atos Prime"
             className="max-w-[1360px] mx-auto w-full px-5 sm:px-8 pt-10 pb-14 space-y-8"
           >
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-1.5">
                 <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F3EF]">
                   {activeFilter === 'Minha Lista'
@@ -598,11 +773,22 @@ export default function App() {
                   key={item.id}
                   item={item}
                   inWatchlist={watchlist.includes(item.id)}
+                  isLiked={likedIds.includes(item.id)}
+                  likesCount={getItemLikesCount(item)}
                   progressSeconds={progressMap[item.id]?.currentTime}
                   isVertical={isShortsView}
-                  onPlay={handlePlay}
+                  onPlay={(media) => {
+                    if (isShortsView) {
+                      setShortsInitialId(media.id);
+                      setShortsViewMode('player');
+                      setShortsSessionKey((k) => k + 1);
+                      return;
+                    }
+                    handlePlay(media);
+                  }}
                   onOpenDetails={setSelectedDetail}
                   onToggleWatchlist={toggleWatchlist}
+                  onToggleLike={handleToggleLike}
                 />
               ))}
             </div>
@@ -648,19 +834,25 @@ export default function App() {
       <DetailModal
         item={selectedDetail}
         inWatchlist={selectedDetail ? watchlist.includes(selectedDetail.id) : false}
+        isLiked={selectedDetail ? likedIds.includes(selectedDetail.id) : false}
+        likesCount={getItemLikesCount(selectedDetail)}
         progressSeconds={selectedDetail ? progressMap[selectedDetail.id]?.currentTime : undefined}
         onClose={() => setSelectedDetail(null)}
         onPlay={handlePlay}
         onToggleWatchlist={toggleWatchlist}
+        onToggleLike={handleToggleLike}
       />
 
       <VideoPlayerModal
         item={playingState?.item ?? null}
         initialTime={playingState?.startTime ?? 0}
         upNextItems={upNextItems}
+        isLiked={playingState ? likedIds.includes(playingState.item.id) : false}
+        likesCount={getItemLikesCount(playingState?.item)}
         onClose={() => setPlayingState(null)}
         onProgressUpdate={handleProgressUpdate}
         onSelectMedia={(next) => handlePlay(next)}
+        onToggleLike={handleToggleLike}
       />
 
       <SearchModal
@@ -677,6 +869,7 @@ export default function App() {
         authReady={authReady}
         cloudVideos={cloudVideos}
         localVideos={localSessionVideos}
+        localLikesMap={localLikesMap}
         onClose={() => setIsMaintenanceOpen(false)}
         onAddLocalVideo={handleAddLocalVideo}
         onUpdateLocalVideo={handleUpdateLocalVideo}

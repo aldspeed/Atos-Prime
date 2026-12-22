@@ -86,6 +86,7 @@ service cloud.firestore {
         'imageUrl',
         'videoUrl',
         'isCustom',
+        'likesCount',
         'ownerUid',
         'createdAt',
         'updatedAt'
@@ -105,10 +106,25 @@ service cloud.firestore {
       && data.accentHex is string && data.accentHex.size() >= 4 && data.accentHex.size() <= 16 && data.accentHex.matches('^#[0-9a-fA-F]{6}$')
       && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000 && (data.imageUrl.matches('^https?://.+') || data.imageUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))))
       && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1000 && data.videoUrl.matches('^https?://.+')))
+      && (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 100000000))
       && data.isCustom is bool
       && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && (data.ownerUid == request.auth.uid || isAdmin())
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
+    }
+
+    function isValidLikesUpdate(next, prev) {
+      return next.diff(prev).affectedKeys().hasOnly(['likesCount'])
+        && next.ownerUid == prev.ownerUid
+        && next.createdAt == prev.createdAt
+        && next.updatedAt == prev.updatedAt
+        && next.likesCount is int
+        && next.likesCount >= 0
+        && next.likesCount <= 100000000
+        && (
+          (!('likesCount' in prev) && next.likesCount == 1)
+          || (('likesCount' in prev) && (next.likesCount == prev.likesCount + 1 || next.likesCount == prev.likesCount - 1))
+        );
     }
 
     // Startup connection check document
@@ -127,30 +143,34 @@ service cloud.firestore {
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
-        && isValidId(videoId)
-        && isValidVideo(incoming())
-        && incoming().ownerUid == existing().ownerUid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'title',
-          'subtitle',
-          'category',
-          'year',
-          'durationLabel',
-          'durationSeconds',
-          'ageRating',
-          'directorOrMinister',
-          'scriptureRef',
-          'scriptureText',
-          'synopsis',
-          'posterMotif',
-          'accentHex',
-          'imageUrl',
-          'videoUrl',
-          'updatedAt'
-        ]);
+      allow update: if isValidId(videoId) && (
+        (
+          isAdmin()
+          && isValidVideo(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'subtitle',
+            'category',
+            'year',
+            'durationLabel',
+            'durationSeconds',
+            'ageRating',
+            'directorOrMinister',
+            'scriptureRef',
+            'scriptureText',
+            'synopsis',
+            'posterMotif',
+            'accentHex',
+            'imageUrl',
+            'videoUrl',
+            'updatedAt'
+          ])
+        )
+        || isValidLikesUpdate(incoming(), existing())
+      );
       allow delete: if isAdmin() && isValidId(videoId);
     }
 

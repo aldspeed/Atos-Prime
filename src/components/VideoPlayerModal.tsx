@@ -11,6 +11,7 @@ import {
   RotateCw,
   Sun,
   SunDim,
+  ThumbsUp,
   Volume1,
   Volume2,
   VolumeX,
@@ -24,18 +25,24 @@ interface VideoPlayerModalProps {
   item: MediaItem | null;
   initialTime?: number;
   upNextItems: MediaItem[];
+  isLiked?: boolean;
+  likesCount?: number;
   onClose: () => void;
   onProgressUpdate: (mediaId: string, currentTime: number, durationSeconds: number) => void;
   onSelectMedia: (item: MediaItem) => void;
+  onToggleLike?: (item: MediaItem) => void;
 }
 
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   item,
   initialTime = 0,
   upNextItems,
+  isLiked = false,
+  likesCount = 0,
   onClose,
   onProgressUpdate,
   onSelectMedia,
+  onToggleLike,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -550,6 +557,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onToggleLike && (
+            <button
+              type="button"
+              onClick={() => onToggleLike(item)}
+              aria-label={isLiked ? 'Remover curtida' : 'Curtir vídeo'}
+              aria-pressed={isLiked}
+              title={isLiked ? 'Curtido' : 'Curtir'}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer min-h-[36px] ${
+                isLiked
+                  ? 'bg-[#E5A93B]/20 border-[#E5A93B]/60 text-[#E5A93B]'
+                  : 'bg-[#18181D] hover:bg-[#23232A] border-white/10 text-[#D2CEC5] hover:text-[#F5F3EF]'
+              }`}
+            >
+              <ThumbsUp
+                className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`}
+                aria-hidden="true"
+              />
+              <span className="tabular-nums">{likesCount}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void toggleFullscreen()}

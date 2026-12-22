@@ -10,7 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Image as ImageIcon, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import { Clock, Image as ImageIcon, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, ThumbsUp, Trash2, Upload, X } from 'lucide-react';
 import { MediaCategory, MediaItem } from '../types/media';
 import {
   ADMIN_EMAIL,
@@ -27,6 +27,7 @@ interface MaintenanceModalProps {
   authReady: boolean;
   cloudVideos: MediaItem[];
   localVideos: MediaItem[];
+  localLikesMap?: Record<string, number>;
   onClose: () => void;
   onAddLocalVideo: (item: MediaItem) => void;
   onUpdateLocalVideo: (item: MediaItem) => void;
@@ -117,12 +118,35 @@ function toAuthEmail(rawInput: string): string {
   return sanitized ? `${sanitized}@atosprime.app` : '';
 }
 
+const ptBrDateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function formatInclusionDateTime(createdAtMs?: number, id?: string): string {
+  let ms = typeof createdAtMs === 'number' && Number.isFinite(createdAtMs) ? createdAtMs : 0;
+  if (!ms && id) {
+    const match = /^(?:video|local)-(\d{10,})$/.exec(id);
+    if (match) ms = Number(match[1]);
+  }
+  if (!ms) return 'Sem data';
+  try {
+    return ptBrDateTimeFormatter.format(new Date(ms));
+  } catch {
+    return 'Sem data';
+  }
+}
+
 export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   isOpen,
   user,
   authReady,
   cloudVideos,
   localVideos,
+  localLikesMap = {},
   onClose,
   onAddLocalVideo,
   onUpdateLocalVideo,
@@ -628,8 +652,9 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
 
     // Creating a new local session file record
     if (trimmedUrl.startsWith('blob:')) {
+      const nowMs = Date.now();
       const localItem: MediaItem = {
-        id: `local-${Date.now()}`,
+        id: `local-${nowMs}`,
         title: trimmedTitle,
         subtitle: cleanSubtitle,
         category,
@@ -646,6 +671,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         imageUrl: trimmedImageUrl || undefined,
         videoUrl: trimmedUrl,
         isCustom: true,
+        createdAtMs: nowMs,
         chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
         subtitles: [],
       };
@@ -714,6 +740,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
         imageUrl: trimmedImageUrl || undefined,
         videoUrl: trimmedUrl || undefined,
         isCustom: true,
+        createdAtMs: Number(videoId.replace('video-', '')) || Date.now(),
         chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
         subtitles: [],
       };
@@ -1426,7 +1453,14 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span
+                            className="inline-flex items-center gap-1.5 text-[11px] text-[#A19E97] tabular-nums whitespace-nowrap mr-1"
+                            title="Data e horário de inclusão"
+                          >
+                            <Clock className="w-3.5 h-3.5 text-[#E5A93B]/80 shrink-0" aria-hidden="true" />
+                            <span>{formatInclusionDateTime(v.createdAtMs, v.id)}</span>
+                          </span>
                           {isConfirmingDelete ? (
                             <>
                               <button
@@ -1470,6 +1504,22 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span>Excluir</span>
                               </button>
+                              <span
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#111115] border border-white/[0.08] text-xs font-medium text-[#D2CEC5] tabular-nums whitespace-nowrap min-h-[36px]"
+                                title="Quantidade de curtidas"
+                                aria-label={`${
+                                  isLocal
+                                    ? localLikesMap[v.id] ?? v.likesCount ?? 0
+                                    : v.likesCount ?? 0
+                                } curtidas`}
+                              >
+                                <ThumbsUp className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+                                <span>
+                                  {isLocal
+                                    ? localLikesMap[v.id] ?? v.likesCount ?? 0
+                                    : v.likesCount ?? 0}
+                                </span>
+                              </span>
                             </>
                           )}
                         </div>

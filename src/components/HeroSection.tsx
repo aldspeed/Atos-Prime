@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Bookmark, Check, Info, Play } from 'lucide-react';
+import { Bookmark, Check, Info, Play, ThumbsUp } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
 
 interface HeroSectionProps {
   item: MediaItem | null;
   inWatchlist: boolean;
+  isLiked?: boolean;
+  likesCount?: number;
   resumeTime?: number;
   isHomeOnly?: boolean;
   onPlay: (item: MediaItem, startTime?: number) => void;
   onToggleWatchlist: (id: string) => void;
+  onToggleLike?: (item: MediaItem) => void;
   onOpenDetails: (item: MediaItem) => void;
 }
 
@@ -18,10 +21,13 @@ const HERO_FALLBACK_IMAGE = '/src/assets/images/hero_evangelico_graca_1797510620
 export const HeroSection: React.FC<HeroSectionProps> = ({
   item,
   inWatchlist,
+  isLiked = false,
+  likesCount = 0,
   resumeTime,
   isHomeOnly = false,
   onPlay,
   onToggleWatchlist,
+  onToggleLike,
   onOpenDetails,
 }) => {
   const [imgError, setImgError] = useState(false);
@@ -190,6 +196,26 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 </>
               )}
             </button>
+
+            {onToggleLike && (
+              <button
+                type="button"
+                onClick={() => onToggleLike(item)}
+                aria-label={isLiked ? 'Remover curtida' : 'Curtir vídeo'}
+                aria-pressed={isLiked}
+                className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg border font-medium text-sm sm:text-base transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A93B] ${
+                  isLiked
+                    ? 'bg-[#E5A93B]/20 border-[#E5A93B]/60 text-[#E5A93B]'
+                    : 'bg-[#18181D]/90 hover:bg-[#24242B] border-white/15 text-[#F5F3EF]'
+                }`}
+              >
+                <ThumbsUp
+                  className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="tabular-nums">{likesCount}</span>
+              </button>
+            )}
 
             <button
               type="button"
