@@ -631,11 +631,9 @@ export default function App() {
         {isShortsView && !catalogLoading && filteredItems.length > 0 && shortsViewMode === 'player' && (
           <ShortsPlayer
             items={filteredItems}
-            watchlist={watchlist}
             likedIds={likedIds}
             localLikesMap={localLikesMap}
             pausedByModal={hasOpenModal}
-            onToggleWatchlist={toggleWatchlist}
             onToggleLike={handleToggleLike}
             initialItemId={shortsInitialId}
             sessionKey={shortsSessionKey}

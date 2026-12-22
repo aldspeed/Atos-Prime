@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bookmark,
-  Check,
   Pause,
   Play,
   ThumbsUp,
@@ -14,11 +12,9 @@ import { extractYouTubeId } from '../utils/formatters';
 
 interface ShortsPlayerProps {
   items: MediaItem[];
-  watchlist: string[];
   likedIds: string[];
   localLikesMap: Record<string, number>;
   pausedByModal: boolean;
-  onToggleWatchlist: (id: string) => void;
   onToggleLike: (item: MediaItem) => void;
   initialItemId?: string | null;
   sessionKey: number;
@@ -42,11 +38,9 @@ function shuffleArray<T extends { id: string }>(
 
 export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   items,
-  watchlist,
   likedIds,
   localLikesMap,
   pausedByModal,
-  onToggleWatchlist,
   onToggleLike,
   initialItemId,
   sessionKey,
@@ -303,7 +297,6 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     return null;
   }
 
-  const inWatchlist = watchlist.includes(currentItem.id);
   const isLiked = likedIds.includes(currentItem.id);
   const likesCount =
     currentItem.id.startsWith('local-')
@@ -320,7 +313,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   return (
     <section
       aria-label="Shorts"
-      className="max-w-[1360px] mx-auto w-full px-4 sm:px-8 pt-5 pb-10 flex flex-col items-center gap-3 select-none"
+      className="max-w-[1360px] mx-auto w-full px-2 sm:px-6 pt-2 sm:pt-3 pb-14 sm:pb-12 flex flex-col items-center select-none"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={(e) =>
@@ -331,122 +324,99 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
       }
       onTouchCancel={handleTouchCancel}
     >
-      {/* Minimal Header (no next/prev/shuffle buttons) */}
-      <div className="w-full max-w-[460px] flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-editorial text-xl sm:text-2xl font-semibold text-[#F5F3EF] truncate">
-            Shorts
-          </h2>
-          <p className="text-xs text-[#A19E97]">
-            Deslize para cima para novo vídeo · para baixo para o anterior
-          </p>
-        </div>
-      </div>
-
-      {/* Main Vertical Shorts Stage + Non-Navigation Actions (Like, Sound, Play, Watchlist) */}
-      <div className="w-full flex items-center justify-center gap-3 sm:gap-5">
-        <div
-          className={`relative w-full max-w-[400px] h-[calc(100svh-14rem)] min-h-[460px] max-h-[760px] rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl flex items-center justify-center overscroll-contain ${
-            dragOffsetY === 0 ? 'transition-transform duration-200 ease-out' : ''
-          }`}
-          style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
-        >
-          {youtubeEmbedUrl ? (
-            <iframe
-              key={`${currentItem.id}-${sessionKey}-${historyIndex}`}
-              ref={iframeRef}
-              src={youtubeEmbedUrl}
-              title={currentItem.title}
-              onLoad={handleYouTubeLoad}
-              className="w-full h-full border-0"
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              allowFullScreen
-            />
-          ) : hasNativeVideo ? (
-            <video
-              key={`${currentItem.id}-${sessionKey}-${historyIndex}`}
-              ref={videoRef}
-              src={currentItem.videoUrl}
-              autoPlay
-              loop
-              playsInline
-              muted={isMuted}
-              onError={() => setVideoFailedId(currentItem.id)}
-              onClick={() => setIsPlaying((p) => !p)}
-              className="w-full h-full object-cover cursor-pointer"
-            />
-          ) : (
-            <div
-              onClick={() => setIsPlaying((p) => !p)}
-              className="relative w-full h-full cursor-pointer"
-            >
-              {currentItem.imageUrl ? (
-                <img
-                  src={currentItem.imageUrl}
-                  alt={currentItem.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <EditorialPoster
-                  title={currentItem.title}
-                  scriptureRef={currentItem.scriptureRef}
-                  motif={currentItem.posterMotif}
-                  accentHex={currentItem.accentHex}
-                />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-              {!isPlaying && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                  <div className="w-16 h-16 rounded-full bg-[#E5A93B] text-[#08080A] flex items-center justify-center shadow-xl">
-                    <Play className="w-7 h-7 fill-current ml-0.5" aria-hidden="true" />
-                  </div>
+      {/* Enlarged Vertical Shorts Frame with Like & Volume Floating Inside */}
+      <div
+        className={`relative w-full max-w-[440px] h-[calc(100svh-12rem)] lg:h-[calc(100svh-9.5rem)] min-h-[480px] max-h-[820px] rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl flex items-center justify-center overscroll-contain ${
+          dragOffsetY === 0 ? 'transition-transform duration-200 ease-out' : ''
+        }`}
+        style={dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : undefined}
+      >
+        {youtubeEmbedUrl ? (
+          <iframe
+            key={`${currentItem.id}-${sessionKey}-${historyIndex}`}
+            ref={iframeRef}
+            src={youtubeEmbedUrl}
+            title={currentItem.title}
+            onLoad={handleYouTubeLoad}
+            className="w-full h-full border-0"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            allowFullScreen
+          />
+        ) : hasNativeVideo ? (
+          <video
+            key={`${currentItem.id}-${sessionKey}-${historyIndex}`}
+            ref={videoRef}
+            src={currentItem.videoUrl}
+            autoPlay
+            loop
+            playsInline
+            muted={isMuted}
+            onError={() => setVideoFailedId(currentItem.id)}
+            onClick={() => setIsPlaying((p) => !p)}
+            className="w-full h-full object-cover cursor-pointer"
+          />
+        ) : (
+          <div
+            onClick={() => setIsPlaying((p) => !p)}
+            className="relative w-full h-full cursor-pointer"
+          >
+            {currentItem.imageUrl ? (
+              <img
+                src={currentItem.imageUrl}
+                alt={currentItem.title}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <EditorialPoster
+                title={currentItem.title}
+                scriptureRef={currentItem.scriptureRef}
+                motif={currentItem.posterMotif}
+                accentHex={currentItem.accentHex}
+              />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+            {!isPlaying && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                <div className="w-16 h-16 rounded-full bg-[#E5A93B] text-[#08080A] flex items-center justify-center shadow-xl">
+                  <Play className="w-7 h-7 fill-current ml-0.5" aria-hidden="true" />
                 </div>
-              )}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
+        )}
 
-          {/* Full-width vertical swipe capture overlay for YouTube embeds on touch screens
-              (keeps bottom 64px YouTube control bar including fullscreen completely clear) */}
-          {youtubeEmbedUrl && (
-            <div
-              aria-hidden="true"
-              data-shorts-overlay="true"
-              className="absolute inset-x-0 top-0 bottom-16 z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
-            />
-          )}
+        {/* Full-width vertical swipe capture overlay for YouTube embeds on touch screens
+            (keeps bottom 64px YouTube control bar including fullscreen completely clear) */}
+        {youtubeEmbedUrl && (
+          <div
+            aria-hidden="true"
+            data-shorts-overlay="true"
+            className="absolute inset-x-0 top-0 bottom-16 z-10 touch-none [@media(pointer:fine)]:pointer-events-none"
+          />
+        )}
 
-          {/* Minimal Bottom Info Gradient (only on native/fallback so YouTube controls stay clear) */}
-          {!youtubeEmbedUrl && (
-            <div className="absolute inset-x-0 bottom-0 p-4 pt-12 bg-gradient-to-t from-black/90 via-black/50 to-transparent pointer-events-none space-y-1">
-              <p className="text-xs font-medium text-[#E5A93B]">
-                {currentItem.directorOrMinister}
-              </p>
-              <h3 className="font-editorial text-lg font-semibold text-[#F5F3EF] leading-snug line-clamp-2">
-                {currentItem.title}
-              </h3>
-              {currentItem.synopsis && (
-                <p className="text-xs text-[#D2CEC5]/90 line-clamp-2">
-                  {currentItem.synopsis}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Right Side Actions (Like, Sound, Play/Pause, Save — NO Next/Previous/Shuffle buttons) */}
-        <div className="flex flex-col items-center gap-3.5 shrink-0">
+        {/* Floating Actions INSIDE the video (right side, clear of bottom controls) */}
+        <div
+          className="absolute right-3 bottom-20 z-20 flex flex-col items-center gap-3.5"
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+        >
           <div className="flex flex-col items-center gap-1">
             <button
               type="button"
-              onClick={() => onToggleLike(currentItem)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleLike(currentItem);
+              }}
               aria-label={isLiked ? 'Remover curtida' : 'Curtir vídeo'}
               aria-pressed={isLiked}
               title={isLiked ? 'Curtido' : 'Curtir'}
-              className={`w-11 h-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-11 h-11 rounded-full border backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer shadow-lg ${
                 isLiked
                   ? 'bg-[#E5A93B] border-[#E5A93B] text-[#08080A]'
-                  : 'bg-[#18181D] hover:bg-[#24242C] border-white/10 text-[#F5F3EF]'
+                  : 'bg-black/55 hover:bg-black/75 border-white/20 text-[#F5F3EF]'
               }`}
             >
               <ThumbsUp
@@ -454,7 +424,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
                 aria-hidden="true"
               />
             </button>
-            <span className="text-[11px] font-medium text-[#D2CEC5] tabular-nums">
+            <span className="text-[11px] font-semibold text-[#F5F3EF] tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
               {likesCount}
             </span>
           </div>
@@ -462,10 +432,13 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
           {!youtubeEmbedUrl && (
             <button
               type="button"
-              onClick={() => setIsPlaying((p) => !p)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsPlaying((p) => !p);
+              }}
               aria-label={isPlaying ? 'Pausar short' : 'Reproduzir short'}
               title={isPlaying ? 'Pausar' : 'Reproduzir'}
-              className="w-11 h-11 rounded-full bg-[#18181D] hover:bg-[#24242C] border border-white/10 text-[#F5F3EF] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-[#F5F3EF] flex items-center justify-center transition-colors cursor-pointer shadow-lg"
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4" aria-hidden="true" />
@@ -477,10 +450,13 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
 
           <button
             type="button"
-            onClick={() => setIsMuted((m) => !m)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsMuted((m) => !m);
+            }}
             aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
             title={isMuted ? 'Ativar som' : 'Silenciar'}
-            className="w-11 h-11 rounded-full bg-[#18181D] hover:bg-[#24242C] border border-white/10 text-[#F5F3EF] flex items-center justify-center transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-[#F5F3EF] flex items-center justify-center transition-colors cursor-pointer shadow-lg"
           >
             {isMuted ? (
               <VolumeX className="w-4 h-4 text-[#E5A93B]" aria-hidden="true" />
@@ -488,38 +464,25 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
               <Volume2 className="w-4 h-4" aria-hidden="true" />
             )}
           </button>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => onToggleWatchlist(currentItem.id)}
-            aria-label={inWatchlist ? 'Remover da Minha Lista' : 'Salvar na Minha Lista'}
-            title={inWatchlist ? 'Na Minha Lista' : 'Salvar'}
-            className={`w-11 h-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
-              inWatchlist
-                ? 'bg-[#E5A93B]/15 border-[#E5A93B]/50 text-[#E5A93B]'
-                : 'bg-[#18181D] hover:bg-[#24242C] border-white/10 text-[#F5F3EF]'
-            }`}
-          >
-            {inWatchlist ? (
-              <Check className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Bookmark className="w-4 h-4" aria-hidden="true" />
+        {/* Minimal Bottom Info Gradient (only on native/fallback so YouTube controls stay clear) */}
+        {!youtubeEmbedUrl && (
+          <div className="absolute inset-x-0 bottom-0 p-4 pr-16 pt-12 bg-gradient-to-t from-black/90 via-black/50 to-transparent pointer-events-none space-y-1">
+            <p className="text-xs font-medium text-[#E5A93B]">
+              {currentItem.directorOrMinister}
+            </p>
+            <h3 className="font-editorial text-lg font-semibold text-[#F5F3EF] leading-snug line-clamp-2">
+              {currentItem.title}
+            </h3>
+            {currentItem.synopsis && (
+              <p className="text-xs text-[#D2CEC5]/90 line-clamp-2">
+                {currentItem.synopsis}
+              </p>
             )}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
-
-      {/* Caption bar beneath YouTube embeds */}
-      {youtubeEmbedUrl && (
-        <div className="w-full max-w-[460px] text-center space-y-0.5 px-2">
-          <p className="text-sm font-semibold text-[#F5F3EF] line-clamp-1">
-            {currentItem.title}
-          </p>
-          <p className="text-xs text-[#A19E97]">
-            {currentItem.directorOrMinister}
-          </p>
-        </div>
-      )}
     </section>
   );
 };
