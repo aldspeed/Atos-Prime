@@ -51,6 +51,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   itemsRef.current = items;
   const isMutedRef = useRef<boolean>(false);
   const poolRef = useRef<MediaItem[]>([]);
+  const lastWheelTimeRef = useRef<number>(0);
   const swipeYRef = useRef<{
     startX: number;
     startY: number;
@@ -216,6 +217,68 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
     if (!youTubeId) return;
     sendYouTubeCommand(isMuted ? 'mute' : 'unMute');
   }, [isMuted, youTubeId, sendYouTubeCommand]);
+
+  // Desktop keyboard navigation: ArrowDown = next random Short, ArrowUp = previous watched Short
+  useEffect(() => {
+    if (pausedByModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        goToNextBySwipe();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        goToPrevBySwipe();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pausedByModal, goToNextBySwipe, goToPrevBySwipe]);
+
+  // Desktop mouse wheel / trackpad scroll navigation (one Short per gesture with cooldown)
+  useEffect(() => {
+    if (pausedByModal) return;
+    const handleWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (Math.abs(e.deltaY) < 18 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        return;
+      }
+
+      e.preventDefault();
+
+      const now = Date.now();
+      if (now - lastWheelTimeRef.current < 550) return;
+      lastWheelTimeRef.current = now;
+
+      if (e.deltaY > 0) {
+        goToNextBySwipe();
+      } else if (e.deltaY < 0) {
+        goToPrevBySwipe();
+      }
+    };
+
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    return () => window.removeEventListener('wheel', handleWheel);
+  }, [pausedByModal, goToNextBySwipe, goToPrevBySwipe]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     if (e.touches.length !== 1) {
