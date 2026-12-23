@@ -255,9 +255,14 @@ export default function App() {
     [localSessionVideos, cloudVideos]
   );
 
+  const featuredPool = useMemo(
+    () => allItems.filter((item) => item.category !== 'Shorts'),
+    [allItems]
+  );
+
   const shuffledItems = useMemo(
-    () => shuffleWithSeed(allItems, shuffleSeed),
-    [allItems, shuffleSeed]
+    () => shuffleWithSeed(featuredPool, shuffleSeed),
+    [featuredPool, shuffleSeed]
   );
 
   const featuredItem = useMemo(
@@ -283,11 +288,11 @@ export default function App() {
 
   const reshuffleSuggestions = useCallback(() => {
     setShuffleSeed((prev) => {
-      if (allItems.length <= 1) return prev + 1;
-      const currentFirstId = shuffleWithSeed(allItems, prev)[0]?.id;
+      if (featuredPool.length <= 1) return prev + 1;
+      const currentFirstId = shuffleWithSeed(featuredPool, prev)[0]?.id;
       let next = prev + Math.floor(Math.random() * 99_991) + 1;
       for (let attempt = 0; attempt < 12; attempt += 1) {
-        const candidateFirstId = shuffleWithSeed(allItems, next)[0]?.id;
+        const candidateFirstId = shuffleWithSeed(featuredPool, next)[0]?.id;
         if (candidateFirstId !== currentFirstId) {
           return next;
         }
@@ -295,7 +300,7 @@ export default function App() {
       }
       return next;
     });
-  }, [allItems]);
+  }, [featuredPool]);
 
   const hasOpenModal = Boolean(
     selectedDetail || playingState || isSearchOpen || isMaintenanceOpen
@@ -303,7 +308,7 @@ export default function App() {
 
   // Rotate random home suggestions every 5 seconds
   useEffect(() => {
-    if (activeFilter !== 'Todos' || allItems.length <= 1 || hasOpenModal) {
+    if (activeFilter !== 'Todos' || featuredPool.length <= 1 || hasOpenModal) {
       return;
     }
     const intervalId = window.setInterval(() => {
@@ -312,7 +317,7 @@ export default function App() {
       }
     }, 5000);
     return () => window.clearInterval(intervalId);
-  }, [activeFilter, allItems.length, hasOpenModal, reshuffleSuggestions]);
+  }, [activeFilter, featuredPool.length, hasOpenModal, reshuffleSuggestions]);
 
   const handleSelectTab = useCallback((tab: FilterTab) => {
     setActiveFilter(tab);
