@@ -4,7 +4,6 @@ import {
   collection,
   doc,
   increment,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -125,8 +124,7 @@ export default function App() {
     const path = 'videos';
     const q = query(
       collection(db, path),
-      orderBy('createdAt', 'desc'),
-      limit(100)
+      orderBy('createdAt', 'desc')
     );
     const unsubscribe = onSnapshot(
       q,
