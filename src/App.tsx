@@ -20,6 +20,7 @@ import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { SearchModal } from './components/SearchModal';
 import { MaintenanceModal } from './components/MaintenanceModal';
 import { ShortsPlayer } from './components/ShortsPlayer';
+import { formatCategoryLabel } from './utils/formatters';
 import { OperationType, auth, db, handleFirestoreError } from './firebase';
 
 const STORAGE_WATCHLIST = 'atosprime_watchlist_v1';
@@ -644,6 +645,16 @@ export default function App() {
     setPlayingState((prev) => (prev?.item.id === deletedId ? null : prev));
   }, []);
 
+  const handleViewsReset = useCallback(() => {
+    setLocalViewsMap({});
+    setCloudVideos((prev) => prev.map((v) => ({ ...v, viewsCount: 0 })));
+    setLocalSessionVideos((prev) => prev.map((v) => ({ ...v, viewsCount: 0 })));
+    setSelectedDetail((prev) => (prev ? { ...prev, viewsCount: 0 } : prev));
+    setPlayingState((prev) =>
+      prev ? { ...prev, item: { ...prev.item, viewsCount: 0 } } : prev
+    );
+  }, []);
+
   const upNextItems = useMemo(() => {
     if (!playingState) return [];
     return allItems.filter((m) => m.id !== playingState.item.id);
@@ -657,6 +668,7 @@ export default function App() {
         activeTab={activeFilter}
         onSelectTab={handleSelectTab}
         onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenMaintenance={() => setIsMaintenanceOpen(true)}
       />
 
       {/* Mobile / Tablet Tabs Strip (non-sticky so sticky height remains <= 15% of viewport) */}
@@ -680,10 +692,18 @@ export default function App() {
                   : 'text-[#A19E97] hover:text-[#F5F3EF]'
               }`}
             >
-              {tab}
+              {formatCategoryLabel(tab)}
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setIsMaintenanceOpen(true)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#A19E97] hover:text-[#F5F3EF] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+        >
+          <Wrench className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+          <span>Manutenção</span>
+        </button>
       </div>
 
       <main
@@ -790,10 +810,10 @@ export default function App() {
                 <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F3EF]">
                   {activeFilter === 'Minha Lista'
                     ? 'Minha Lista Salva'
-                    : activeFilter}
+                    : formatCategoryLabel(activeFilter)}
                 </h2>
                 <p className="text-sm text-[#A19E97]">
-                  Filmes de fé, shorts edificantes, louvores, pregações e conteúdos cristãos.
+                  Filmes de fé, reels edificantes, louvores, pregações e conteúdos cristãos.
                 </p>
               </div>
             </div>
@@ -810,7 +830,7 @@ export default function App() {
                     Nenhum vídeo cadastrado ainda
                   </p>
                   <p className="text-sm text-[#A19E97] max-w-md mx-auto">
-                    O catálogo do Atos Prime está pronto. Acesse a área de manutenção no rodapé para cadastrar filmes, shorts, louvores ou pregações na nuvem.
+                    O catálogo do Atos Prime está pronto. Acesse a área de manutenção na barra de abas para cadastrar filmes, reels, louvores ou pregações na nuvem.
                   </p>
                 </>
               ) : activeFilter === 'Minha Lista' ? (
@@ -819,7 +839,7 @@ export default function App() {
                     Sua lista ainda está vazia
                   </p>
                   <p className="text-sm text-[#A19E97] max-w-md mx-auto">
-                    Salve filmes, shorts ou pregações clicando no ícone de marcador para assistir quando desejar.
+                    Salve filmes, reels ou pregações clicando no ícone de marcador para assistir quando desejar.
                   </p>
                   <button
                     type="button"
@@ -832,10 +852,10 @@ export default function App() {
               ) : (
                 <>
                   <p className="font-editorial text-xl text-[#F5F3EF]">
-                    Nenhum vídeo na aba {activeFilter}
+                    Nenhum vídeo na aba {formatCategoryLabel(activeFilter)}
                   </p>
                   <p className="text-sm text-[#A19E97] max-w-md mx-auto">
-                    Você pode cadastrar um novo conteúdo nesta categoria pela área de manutenção no rodapé.
+                    Você pode cadastrar um novo conteúdo nesta categoria pela área de manutenção na barra de abas.
                   </p>
                   <div className="flex items-center justify-center">
                     <button
@@ -903,18 +923,7 @@ export default function App() {
               className="h-4 sm:h-[18px] w-auto object-contain shrink-0"
             />
             <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span>Filmes, shorts, louvores e pregações para edificação cristã.</span>
-          </div>
-
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsMaintenanceOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#18181D] hover:bg-[#23232A] border border-white/10 text-xs font-semibold text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
-            >
-              <Wrench className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
-              <span>Manutenção</span>
-            </button>
+            <span>Filmes, reels, louvores e pregações para edificação cristã.</span>
           </div>
         </div>
       </footer>
@@ -965,6 +974,7 @@ export default function App() {
         onUpdateLocalVideo={handleUpdateLocalVideo}
         onVideoUpdated={handleVideoUpdated}
         onVideoDeleted={handleVideoDeleted}
+        onViewsReset={handleViewsReset}
         onPlayVideo={(item) => handlePlay(item)}
       />
     </div>

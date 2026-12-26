@@ -182,6 +182,7 @@ service cloud.firestore {
             'accentHex',
             'imageUrl',
             'videoUrl',
+            'viewsCount',
             'updatedAt'
           ])
         )

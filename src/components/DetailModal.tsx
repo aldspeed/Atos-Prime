@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Play, ThumbsUp, X } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
-import { formatTimecode } from '../utils/formatters';
+import { formatCategoryLabel, formatTimecode } from '../utils/formatters';
 
 interface DetailModalProps {
   item: MediaItem | null;
@@ -91,7 +91,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
           <div className="absolute bottom-5 left-6 right-6 space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#D2CEC5]">
-              <span className="text-[#E5A93B] font-semibold">{item.category}</span>
+              <span className="text-[#E5A93B] font-semibold">{formatCategoryLabel(item.category)}</span>
               <span aria-hidden="true">·</span>
               <span>{item.year}</span>
               <span aria-hidden="true">·</span>

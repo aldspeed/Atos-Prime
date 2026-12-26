@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Play, ThumbsUp } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
-import { formatTimecode } from '../utils/formatters';
+import { formatCategoryLabel, formatTimecode } from '../utils/formatters';
 
 interface MediaCardProps {
   item: MediaItem;
@@ -125,7 +125,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       <div className="p-4 flex-1 flex flex-col justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs text-[#A19E97]">
-            <span className="text-[#E5A93B] font-medium">{item.category}</span>
+            <span className="text-[#E5A93B] font-medium">{formatCategoryLabel(item.category)}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-time">{item.durationLabel}</span>
             <span aria-hidden="true">·</span>

@@ -10,8 +10,9 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Clock, Eye, Image as ImageIcon, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, ThumbsUp, Trash2, Upload, X } from 'lucide-react';
+import { Clock, Eye, Image as ImageIcon, Lock, LogOut, Pencil, Plus, RotateCcw, Search, ShieldCheck, ThumbsUp, Trash2, Upload, X } from 'lucide-react';
 import { MediaCategory, MediaItem } from '../types/media';
+import { formatCategoryLabel } from '../utils/formatters';
 import {
   ADMIN_EMAIL,
   OperationType,
@@ -34,6 +35,7 @@ interface MaintenanceModalProps {
   onUpdateLocalVideo: (item: MediaItem) => void;
   onVideoUpdated: (item: MediaItem) => void;
   onVideoDeleted: (videoId: string) => void;
+  onViewsReset?: () => void;
   onPlayVideo: (item: MediaItem) => void;
 }
 
@@ -154,6 +156,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   onUpdateLocalVideo,
   onVideoUpdated,
   onVideoDeleted,
+  onViewsReset,
   onPlayVideo,
 }) => {
   const claimingRef = useRef(false);
@@ -192,6 +195,8 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   const [catalogFilter, setCatalogFilter] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmResetViews, setConfirmResetViews] = useState(false);
+  const [resettingViews, setResettingViews] = useState(false);
 
   const resetVideoForm = () => {
     setEditingVideo(null);
@@ -214,6 +219,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setVideoError('');
     setVideoSuccess('');
     setConfirmDeleteId(null);
+    setConfirmResetViews(false);
     resetVideoForm();
     onClose();
   }, [onClose]);
@@ -225,6 +231,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     setVideoError('');
     setVideoSuccess('');
     setConfirmDeleteId(null);
+    setConfirmResetViews(false);
     setShowConsoleHelp(false);
 
     const loadStatus = async () => {
@@ -301,6 +308,15 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
     return counts;
   }, [managedVideos]);
 
+  const totalViewsCount = useMemo(() => {
+    return managedVideos.reduce((sum, item) => {
+      const views = item.id.startsWith('local-')
+        ? localViewsMap[item.id] ?? item.viewsCount ?? 0
+        : item.viewsCount ?? 0;
+      return sum + views;
+    }, 0);
+  }, [managedVideos, localViewsMap]);
+
   const filteredManagedVideos = useMemo(() => {
     const q = catalogFilter.trim().toLowerCase();
     if (!q) return managedVideos;
@@ -308,6 +324,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       (item) =>
         item.title.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
+        formatCategoryLabel(item.category).toLowerCase().includes(q) ||
         item.directorOrMinister.toLowerCase().includes(q)
     );
   }, [managedVideos, catalogFilter]);
@@ -572,7 +589,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
 
     const safeYear = parseSafeYear();
     const fallbackDurationLabel =
-      category === 'Shorts' ? 'Short' : category === 'Filmes' ? 'Filme' : 'Novo';
+      category === 'Shorts' ? 'Reel' : category === 'Filmes' ? 'Filme' : 'Novo';
     const cleanDurationLabel = (
       editingVideo?.durationLabel || fallbackDurationLabel
     ).slice(0, 32);
@@ -810,6 +827,42 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
       }
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleResetAllViews = async () => {
+    setVideoError('');
+    setVideoSuccess('');
+    setResettingViews(true);
+    try {
+      const cloudToReset = cloudVideos.filter((v) => (v.viewsCount ?? 0) > 0);
+      const chunkSize = 400;
+      for (let i = 0; i < cloudToReset.length; i += chunkSize) {
+        const batch = writeBatch(db);
+        const chunk = cloudToReset.slice(i, i + chunkSize);
+        for (const item of chunk) {
+          batch.update(doc(db, 'videos', item.id), {
+            viewsCount: 0,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      onViewsReset?.();
+      setConfirmResetViews(false);
+      setVideoSuccess(
+        cloudToReset.length > 0 || totalViewsCount > 0
+          ? 'Contagem de visualizações zerada com sucesso. A contagem começou de novo.'
+          : 'Todas as visualizações já estão zeradas.'
+      );
+    } catch (error) {
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, 'videos');
+      } catch {
+        setVideoError('Não foi possível zerar as visualizações. Verifique sua permissão de administrador.');
+      }
+    } finally {
+      setResettingViews(false);
     }
   };
 
@@ -1121,27 +1174,67 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
 
             {/* Videos per category summary box */}
             <div className="mx-6 mt-5 p-4 rounded-xl bg-[#18181D] border border-white/[0.06] space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-xs font-semibold text-[#F5F3EF] tracking-wide uppercase">
-                  Vídeos por categoria
-                </h3>
-                <span className="text-xs font-medium text-[#E5A93B] tabular-nums">
-                  Total: {managedVideos.length}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <h3 className="text-xs font-semibold text-[#F5F3EF] tracking-wide uppercase">
+                    Vídeos por categoria
+                  </h3>
+                  <span className="text-xs font-medium text-[#E5A93B] tabular-nums">
+                    Total: {managedVideos.length}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {confirmResetViews ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={resettingViews}
+                        onClick={() => void handleResetAllViews()}
+                        className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-[11px] font-semibold text-white transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {resettingViews ? 'Zerando...' : 'Confirmar zerar'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resettingViews}
+                        onClick={() => setConfirmResetViews(false)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#23232A] hover:bg-[#2C2C35] text-[11px] font-medium text-[#D2CEC5] transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={totalViewsCount === 0}
+                      onClick={() => setConfirmResetViews(true)}
+                      title="Zerar contagem de visualizações de todos os vídeos"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#111115] hover:bg-[#23232A] disabled:opacity-50 disabled:cursor-not-allowed border border-white/10 text-[11px] font-medium text-[#D2CEC5] hover:text-[#E5A93B] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3 text-[#E5A93B]" aria-hidden="true" />
+                      <span className="tabular-nums">Zerar visualizações ({totalViewsCount})</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {CATEGORIES.map((cat) => {
                   const count = categoryCounts[cat];
+                  const label = formatCategoryLabel(cat);
                   const isActiveFilter =
+                    catalogFilter.trim().toLowerCase() === label.toLowerCase() ||
                     catalogFilter.trim().toLowerCase() === cat.toLowerCase();
                   return (
                     <button
                       key={cat}
                       type="button"
                       onClick={() =>
-                        setCatalogFilter((prev) =>
-                          prev.trim().toLowerCase() === cat.toLowerCase() ? '' : cat
-                        )
+                        setCatalogFilter((prev) => {
+                          const p = prev.trim().toLowerCase();
+                          return p === label.toLowerCase() || p === cat.toLowerCase()
+                            ? ''
+                            : label;
+                        })
                       }
                       aria-pressed={isActiveFilter}
                       className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
@@ -1150,7 +1243,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                           : 'bg-[#111115] border-white/[0.06] hover:border-white/15 text-[#D2CEC5]'
                       }`}
                     >
-                      <span className="text-xs truncate">{cat}</span>
+                      <span className="text-xs truncate">{label}</span>
                       <span
                         className={`text-sm font-semibold tabular-nums shrink-0 ${
                           isActiveFilter ? 'text-[#E5A93B]' : 'text-[#F5F3EF]'
@@ -1228,7 +1321,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                   >
                     {CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {formatCategoryLabel(cat)}
                       </option>
                     ))}
                   </select>
@@ -1501,7 +1594,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                             {v.title}
                           </p>
                           <p className="text-xs text-[#A19E97] truncate">
-                            <span>{v.category}</span>
+                            <span>{formatCategoryLabel(v.category)}</span>
                             <span aria-hidden="true"> · </span>
                             <span>{v.directorOrMinister}</span>
                             <span aria-hidden="true"> · </span>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Search, X } from 'lucide-react';
 import { MediaItem } from '../types/media';
+import { formatCategoryLabel } from '../utils/formatters';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       (item) =>
         item.title.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
+        formatCategoryLabel(item.category).toLowerCase().includes(q) ||
         item.directorOrMinister.toLowerCase().includes(q) ||
         item.scriptureRef.toLowerCase().includes(q) ||
         item.synopsis.toLowerCase().includes(q)
@@ -103,7 +105,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   className="text-left min-w-0 flex-1 cursor-pointer"
                 >
                   <p className="text-xs text-[#E5A93B] font-medium">
-                    {item.category} · {item.durationLabel} · {item.scriptureRef}
+                    {formatCategoryLabel(item.category)} · {item.durationLabel} · {item.scriptureRef}
                   </p>
                   <p className="font-editorial text-base font-semibold text-[#F5F3EF] truncate mt-0.5">
                     {item.title}

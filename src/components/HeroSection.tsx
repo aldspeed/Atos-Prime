@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Info, Play, ThumbsUp } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { EditorialPoster } from './EditorialPoster';
+import { formatCategoryLabel } from '../utils/formatters';
 
 interface HeroSectionProps {
   item: MediaItem | null;
@@ -78,7 +79,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <span aria-hidden="true">·</span>
               <span>Filmes</span>
               <span aria-hidden="true">·</span>
-              <span>Shorts</span>
+              <span>Reels</span>
               <span aria-hidden="true">·</span>
               <span>Louvores</span>
               <span aria-hidden="true">·</span>
@@ -90,7 +91,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </h1>
 
             <p className="text-base sm:text-lg text-[#D2CEC5] leading-relaxed max-w-xl">
-              O catálogo está pronto para receber seus conteúdos. Acesse a área de manutenção no rodapé para cadastrar filmes, shorts, louvores e pregações.
+              O catálogo está pronto para receber seus conteúdos. Acesse a área de manutenção na barra de abas para cadastrar filmes, reels, louvores e pregações.
             </p>
           </div>
         </div>
@@ -144,7 +145,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm font-medium text-[#D2CEC5]">
             <span className="text-[#E5A93B]">Em Destaque</span>
             <span aria-hidden="true">·</span>
-            <span>{item.category}</span>
+            <span>{formatCategoryLabel(item.category)}</span>
             <span aria-hidden="true">·</span>
             <span>{item.year}</span>
             <span aria-hidden="true">·</span>

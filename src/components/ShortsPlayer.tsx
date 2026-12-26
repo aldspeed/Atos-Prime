@@ -387,7 +387,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
 
   return (
     <section
-      aria-label="Shorts"
+      aria-label="Reels"
       className="max-w-[1360px] mx-auto w-full px-2 sm:px-6 pt-2 sm:pt-3 pb-14 sm:pb-12 flex flex-col items-center select-none"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -511,7 +511,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
                 e.stopPropagation();
                 setIsPlaying((p) => !p);
               }}
-              aria-label={isPlaying ? 'Pausar short' : 'Reproduzir short'}
+              aria-label={isPlaying ? 'Pausar reel' : 'Reproduzir reel'}
               title={isPlaying ? 'Pausar' : 'Reproduzir'}
               className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-[#F5F3EF] flex items-center justify-center transition-colors cursor-pointer shadow-lg"
             >

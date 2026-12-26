@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { AmbientSoundtrackEngine } from '../utils/audioEngine';
-import { extractYouTubeId, formatTimecode } from '../utils/formatters';
+import { extractYouTubeId, formatCategoryLabel, formatTimecode } from '../utils/formatters';
 
 interface VideoPlayerModalProps {
   item: MediaItem | null;
@@ -541,7 +541,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-white/[0.08] bg-[#08080A]/95 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <span className="text-xs font-medium text-[#E5A93B] whitespace-nowrap shrink-0">
-            {item.category}
+            {formatCategoryLabel(item.category)}
           </span>
           <span className="text-[#A19E97]" aria-hidden="true">
             ·
@@ -1000,7 +1000,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   >
                     <div className="min-w-0">
                       <p className="text-xs text-[#E5A93B] font-medium">
-                        {nextItem.category} · {nextItem.durationLabel}
+                        {formatCategoryLabel(nextItem.category)} · {nextItem.durationLabel}
                       </p>
                       <p className="text-sm font-medium text-[#F5F3EF] truncate mt-0.5">
                         {nextItem.title}

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Search } from 'lucide-react';
+import { Search, Wrench } from 'lucide-react';
 import { MediaCategory } from '../types/media';
+import { formatCategoryLabel } from '../utils/formatters';
 
 export type FilterTab = 'Todos' | MediaCategory | 'Minha Lista';
 
@@ -19,12 +20,14 @@ interface TopBarProps {
   activeTab: FilterTab;
   onSelectTab: (tab: FilterTab) => void;
   onOpenSearch: () => void;
+  onOpenMaintenance: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   onSelectTab,
   onOpenSearch,
+  onOpenMaintenance,
 }) => {
   return (
     <header className="sticky top-0 z-40 h-20 bg-[#08080A]/90 backdrop-blur-md border-b border-white/[0.06]">
@@ -63,16 +66,24 @@ export const TopBar: React.FC<TopBarProps> = ({
                 aria-selected={isActive}
                 type="button"
                 onClick={() => onSelectTab(tab)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A93B] ${
+                className={`px-2.5 xl:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A93B] ${
                   isActive
                     ? 'bg-[#E5A93B] text-[#08080A] font-semibold'
                     : 'text-[#A19E97] hover:text-[#F5F3EF]'
                 }`}
               >
-                {tab}
+                {formatCategoryLabel(tab)}
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={onOpenMaintenance}
+            className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg text-xs font-medium text-[#A19E97] hover:text-[#F5F3EF] hover:bg-white/[0.04] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5A93B]"
+          >
+            <Wrench className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+            <span>Manutenção</span>
+          </button>
         </nav>
 
         {/* Zone 3: 1 Primary Action */}

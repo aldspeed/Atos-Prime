@@ -31,3 +31,9 @@ export function extractYouTubeId(url: string): string | null {
     return null;
   }
 }
+
+export function formatCategoryLabel(category: string): string {
+  if (category === 'Shorts') return 'Reels';
+  if (category === 'Louvor') return 'Louvores';
+  return category;
+}
