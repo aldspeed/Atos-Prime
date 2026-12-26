@@ -16,6 +16,7 @@ interface ShortsPlayerProps {
   localLikesMap: Record<string, number>;
   pausedByModal: boolean;
   onToggleLike: (item: MediaItem) => void;
+  onRecordView?: (item: MediaItem) => void;
   initialItemId?: string | null;
   sessionKey: number;
 }
@@ -42,6 +43,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   localLikesMap,
   pausedByModal,
   onToggleLike,
+  onRecordView,
   initialItemId,
   sessionKey,
 }) => {
@@ -52,6 +54,7 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
   const isMutedRef = useRef<boolean>(false);
   const poolRef = useRef<MediaItem[]>([]);
   const lastWheelTimeRef = useRef<number>(0);
+  const lastRecordedViewKeyRef = useRef<string | null>(null);
   const swipeYRef = useRef<{
     startX: number;
     startY: number;
@@ -102,6 +105,15 @@ export const ShortsPlayer: React.FC<ShortsPlayerProps> = ({
 
   const currentItemId = historyIds[historyIndex] ?? null;
   const currentItem = currentItemId ? itemById.get(currentItemId) ?? items[0] ?? null : null;
+
+  // Record one view each time a Short is shown (guarded against StrictMode re-fires)
+  useEffect(() => {
+    if (!currentItem || !onRecordView || pausedByModal) return;
+    const viewKey = `${sessionKey}-${historyIndex}-${currentItem.id}`;
+    if (lastRecordedViewKeyRef.current === viewKey) return;
+    lastRecordedViewKeyRef.current = viewKey;
+    onRecordView(currentItem);
+  }, [currentItem, onRecordView, pausedByModal, sessionKey, historyIndex]);
 
   const youTubeId = useMemo(
     () => (currentItem?.videoUrl ? extractYouTubeId(currentItem.videoUrl) : null),

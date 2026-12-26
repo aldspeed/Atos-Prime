@@ -105,6 +105,10 @@
           "type": "integer",
           "description": "Quantidade acumulada de curtidas (joinha) do vídeo."
         },
+        "viewsCount": {
+          "type": "integer",
+          "description": "Quantidade acumulada de visualizações do vídeo."
+        },
         "ownerUid": {
           "type": "string",
           "minLength": 1,

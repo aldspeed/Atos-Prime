@@ -26,6 +26,7 @@ const STORAGE_WATCHLIST = 'atosprime_watchlist_v1';
 const STORAGE_PROGRESS = 'atosprime_progress_v1';
 const STORAGE_LIKED = 'atosprime_liked_v1';
 const STORAGE_LOCAL_LIKES = 'atosprime_local_likes_v1';
+const STORAGE_LOCAL_VIEWS = 'atosprime_local_views_v1';
 
 function shuffleWithSeed<T>(items: T[], seed: number): T[] {
   const copy = [...items];
@@ -89,6 +90,15 @@ export default function App() {
   const [localLikesMap, setLocalLikesMap] = useState<Record<string, number>>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_LOCAL_LIKES);
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [localViewsMap, setLocalViewsMap] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_LOCAL_VIEWS);
       return raw ? (JSON.parse(raw) as Record<string, number>) : {};
     } catch {
       return {};
@@ -185,6 +195,10 @@ export default function App() {
               typeof data.likesCount === 'number' && Number.isFinite(data.likesCount)
                 ? Math.max(0, Math.floor(data.likesCount))
                 : 0,
+            viewsCount:
+              typeof data.viewsCount === 'number' && Number.isFinite(data.viewsCount)
+                ? Math.max(0, Math.floor(data.viewsCount))
+                : 0,
             chapters: [{ id: 'c1', title: 'Início', startTime: 0 }],
             subtitles: [],
           };
@@ -226,6 +240,14 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [localLikesMap]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LOCAL_VIEWS, JSON.stringify(localViewsMap));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [localViewsMap]);
 
   // Persist progress
   useEffect(() => {
@@ -510,13 +532,78 @@ export default function App() {
     []
   );
 
+  const handleRecordView = useCallback((item: MediaItem) => {
+    if (item.id.startsWith('local-')) {
+      setLocalViewsMap((prev) => {
+        const current = prev[item.id] ?? item.viewsCount ?? 0;
+        return { ...prev, [item.id]: current + 1 };
+      });
+      return;
+    }
+
+    // Optimistic increment across catalog and open modals
+    setCloudVideos((prev) =>
+      prev.map((v) =>
+        v.id === item.id ? { ...v, viewsCount: (v.viewsCount ?? 0) + 1 } : v
+      )
+    );
+    setSelectedDetail((prev) =>
+      prev?.id === item.id
+        ? { ...prev, viewsCount: (prev.viewsCount ?? 0) + 1 }
+        : prev
+    );
+    setPlayingState((prev) =>
+      prev?.item.id === item.id
+        ? {
+            ...prev,
+            item: { ...prev.item, viewsCount: (prev.item.viewsCount ?? 0) + 1 },
+          }
+        : prev
+    );
+
+    void updateDoc(doc(db, 'videos', item.id), {
+      viewsCount: increment(1),
+    }).catch((error) => {
+      // Revert optimistic increment on failure
+      setCloudVideos((prev) =>
+        prev.map((v) =>
+          v.id === item.id
+            ? { ...v, viewsCount: Math.max(0, (v.viewsCount ?? 1) - 1) }
+            : v
+        )
+      );
+      setSelectedDetail((prev) =>
+        prev?.id === item.id
+          ? { ...prev, viewsCount: Math.max(0, (prev.viewsCount ?? 1) - 1) }
+          : prev
+      );
+      setPlayingState((prev) =>
+        prev?.item.id === item.id
+          ? {
+              ...prev,
+              item: {
+                ...prev.item,
+                viewsCount: Math.max(0, (prev.item.viewsCount ?? 1) - 1),
+              },
+            }
+          : prev
+      );
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, `videos/${item.id}`);
+      } catch {
+        // Swallow after structured error logging
+      }
+    });
+  }, []);
+
   const handlePlay = useCallback(
     (item: MediaItem, startTime?: number) => {
       const saved = progressMap[item.id]?.currentTime ?? 0;
       const resumeAt = startTime !== undefined ? startTime : saved > 3 ? saved : 0;
       setPlayingState({ item, startTime: resumeAt });
+      handleRecordView(item);
     },
-    [progressMap]
+    [progressMap, handleRecordView]
   );
 
   const handleAddLocalVideo = (newItem: MediaItem) => {
@@ -638,6 +725,7 @@ export default function App() {
             localLikesMap={localLikesMap}
             pausedByModal={hasOpenModal}
             onToggleLike={handleToggleLike}
+            onRecordView={handleRecordView}
             initialItemId={shortsInitialId}
             sessionKey={shortsSessionKey}
           />
@@ -871,6 +959,7 @@ export default function App() {
         cloudVideos={cloudVideos}
         localVideos={localSessionVideos}
         localLikesMap={localLikesMap}
+        localViewsMap={localViewsMap}
         onClose={() => setIsMaintenanceOpen(false)}
         onAddLocalVideo={handleAddLocalVideo}
         onUpdateLocalVideo={handleUpdateLocalVideo}

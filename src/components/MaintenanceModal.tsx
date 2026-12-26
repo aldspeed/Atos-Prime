@@ -10,7 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Clock, Image as ImageIcon, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, ThumbsUp, Trash2, Upload, X } from 'lucide-react';
+import { Clock, Eye, Image as ImageIcon, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, ThumbsUp, Trash2, Upload, X } from 'lucide-react';
 import { MediaCategory, MediaItem } from '../types/media';
 import {
   ADMIN_EMAIL,
@@ -28,6 +28,7 @@ interface MaintenanceModalProps {
   cloudVideos: MediaItem[];
   localVideos: MediaItem[];
   localLikesMap?: Record<string, number>;
+  localViewsMap?: Record<string, number>;
   onClose: () => void;
   onAddLocalVideo: (item: MediaItem) => void;
   onUpdateLocalVideo: (item: MediaItem) => void;
@@ -147,6 +148,7 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
   cloudVideos,
   localVideos,
   localLikesMap = {},
+  localViewsMap = {},
   onClose,
   onAddLocalVideo,
   onUpdateLocalVideo,
@@ -1582,6 +1584,22 @@ export const MaintenanceModal: React.FC<MaintenanceModalProps> = ({
                                   {isLocal
                                     ? localLikesMap[v.id] ?? v.likesCount ?? 0
                                     : v.likesCount ?? 0}
+                                </span>
+                              </span>
+                              <span
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#111115] border border-white/[0.08] text-xs font-medium text-[#D2CEC5] tabular-nums whitespace-nowrap min-h-[36px]"
+                                title="Quantidade de visualizações"
+                                aria-label={`${
+                                  isLocal
+                                    ? localViewsMap[v.id] ?? v.viewsCount ?? 0
+                                    : v.viewsCount ?? 0
+                                } visualizações`}
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#E5A93B]" aria-hidden="true" />
+                                <span>
+                                  {isLocal
+                                    ? localViewsMap[v.id] ?? v.viewsCount ?? 0
+                                    : v.viewsCount ?? 0}
                                 </span>
                               </span>
                             </>

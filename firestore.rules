@@ -87,6 +87,7 @@ service cloud.firestore {
         'videoUrl',
         'isCustom',
         'likesCount',
+        'viewsCount',
         'ownerUid',
         'createdAt',
         'updatedAt'
@@ -107,6 +108,7 @@ service cloud.firestore {
       && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000 && (data.imageUrl.matches('^https?://.+') || data.imageUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))))
       && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 1000 && data.videoUrl.matches('^https?://.+')))
       && (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 100000000))
+      && (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0 && data.viewsCount <= 1000000000))
       && data.isCustom is bool
       && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && (data.ownerUid == request.auth.uid || isAdmin())
       && data.createdAt is timestamp
@@ -124,6 +126,20 @@ service cloud.firestore {
         && (
           (!('likesCount' in prev) && next.likesCount == 1)
           || (('likesCount' in prev) && (next.likesCount == prev.likesCount + 1 || next.likesCount == prev.likesCount - 1))
+        );
+    }
+
+    function isValidViewsUpdate(next, prev) {
+      return next.diff(prev).affectedKeys().hasOnly(['viewsCount'])
+        && next.ownerUid == prev.ownerUid
+        && next.createdAt == prev.createdAt
+        && next.updatedAt == prev.updatedAt
+        && next.viewsCount is int
+        && next.viewsCount >= 0
+        && next.viewsCount <= 1000000000
+        && (
+          (!('viewsCount' in prev) && next.viewsCount == 1)
+          || (('viewsCount' in prev) && next.viewsCount == prev.viewsCount + 1)
         );
     }
 
@@ -170,6 +186,7 @@ service cloud.firestore {
           ])
         )
         || isValidLikesUpdate(incoming(), existing())
+        || isValidViewsUpdate(incoming(), existing())
       );
       allow delete: if isAdmin() && isValidId(videoId);
     }

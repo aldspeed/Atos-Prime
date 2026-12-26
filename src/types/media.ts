@@ -50,6 +50,7 @@ export interface MediaItem {
   isCustom?: boolean;
   createdAtMs?: number;
   likesCount?: number;
+  viewsCount?: number;
 }
 
 export interface WatchProgressRecord {
